@@ -1,0 +1,28 @@
+version: '3.11'
+
+services:
+  vulnerable_app:
+    image: vulnerables/web-dvwa
+    ports:
+      - "8080:80"
+    restart: always
+    networks:
+      - deface_net
+
+  monitor_app:
+    platform: linux/x86_64
+    build:
+      context: ./monitor
+    volumes:
+      - ./monitor:/app
+    depends_on:
+      - vulnerable_app
+    networks:
+      - deface_net
+    env_file:
+      - ./monitor/.env
+    stdin_open: true
+    tty: true
+
+networks:
+  deface_net:

@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.coverage
+htmlcov/
+.python-version
+
+# Environment variables
+.env
+.env.*
+!.env.example
+monitor/.env
+
+# Logs
+*.log
+logs/
+
+# Local development
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Docker
+docker-compose.override.yml
+docker-compose.*.yml
+
+# Local configurations
+*.local.yml
+*.local.yaml
+*.local.json
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Monitoring
+monitor/baselines/
+monitor/screenshots/
+monitor/logs/
+
+# Sensitive data
+secrets/
+credentials/
+*.pem
+*.key
+*.crt
+*.cert

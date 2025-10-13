@@ -1,0 +1,9 @@
+requests>=2.31.0
+beautifulsoup4>=4.12.2
+undetected-chromedriver>=3.5.0
+selenium==4.10.0
+webdriver-manager>=4.0.0
+twilio>=8.0.0
+sendgrid>=6.10.0
+python-dotenv>=1.0.0
+docker>=6.1.3
