@@ -87,7 +87,7 @@ This will create a `..._baseline.json` file in the `monitor/baselines/` director
 
 ### 5. Start Monitoring
 
-Once the baseline is created, you can start the monitoring process:
+Once the baseline is created, you can start the monitoring process with this command:
 
 ```bash
 docker-compose exec monitor_app python monitor.py --mode monitor
