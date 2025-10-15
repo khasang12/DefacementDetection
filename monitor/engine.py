@@ -40,6 +40,7 @@ class AnalysisEngine:
             html = capture_website_data(url)
             if html:
                 current_dom_hash = self.calculate_hash(html)
+                print(current_dom_hash, baseline['dom_hash'])
                 if current_dom_hash != baseline['dom_hash']:
                     reasons.append(f"Phát hiện thay đổi trong DOM/giao diện của trang.")
             else:
@@ -73,4 +74,4 @@ class AnalysisEngine:
                 else:
                     reasons.append(f"Không thể lấy hash tệp hiện tại.")
 
-        return len(reasons) > 0, reasons
+        return reasons

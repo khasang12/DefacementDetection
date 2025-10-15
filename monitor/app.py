@@ -7,7 +7,7 @@ import os
 def check_website():
     try:
         # Target the DVWA application
-        target_url = "http://localhost:8080"
+        target_url = "http://localhost:8081/login.php"
         response = requests.get(target_url, timeout=10)
         
         # Simple check if the page looks like DVWA

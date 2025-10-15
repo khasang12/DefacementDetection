@@ -179,7 +179,7 @@ def main():
                             logger.debug(f"Checking DOM for {url_id}")
                             html = capture_website_data(url)
                             if html:
-                                reasons = engine.analyze({"monitor_dom": html})
+                                reasons = engine.analyze(target)
                                 if reasons:
                                     alert_msg = f"DOM changes detected: {', '.join(reasons)}"
                                     logger.warning(f"{url_id}: {alert_msg}")
@@ -192,7 +192,7 @@ def main():
                         # Check for file changes
                         if target.get('monitor_files'):
                             logger.debug(f"Checking files for {url_id}")
-                            file_changes = engine.analyze({"monitor_files": target['file_path']})
+                            file_changes = engine.analyze(target)
                             
                             if any(file_changes.values()):
                                 changes = []
