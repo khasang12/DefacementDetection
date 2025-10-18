@@ -25,17 +25,16 @@ class AnalysisEngine:
         with open(baseline_path, 'r') as f:
             return json.load(f)
 
-    def analyze(self, target: dict) -> (bool, list):
+    def analyze_dom(self, target: dict) -> list:
         url_id = target['id']
         url = target['url']
 
         baseline = self.load_baseline(url_id)
         if not baseline:
-            return False, [f"Không tìm thấy baseline cho {url_id}."]
+            return [f"Không tìm thấy baseline cho {url_id}."]
 
         reasons = []
 
-        # 1. Phân tích DOM
         if target.get('monitor_dom', False) and 'dom_hash' in baseline:
             html = capture_website_data(url)
             if html:
@@ -45,14 +44,26 @@ class AnalysisEngine:
                     reasons.append(f"Phát hiện thay đổi trong DOM/giao diện của trang.")
             else:
                 reasons.append(f"Không thể truy cập URL để kiểm tra DOM.")
+        return reasons
 
-        # 2. Phân tích Tệp (FIM)
+    def analyze_fim(self, target: dict) -> dict:
+        url_id = target['id']
+        url = target['url']
+
+        baseline = self.load_baseline(url_id)
+        if not baseline:
+            return {"error": f"Không tìm thấy baseline cho {url_id}."}
+
+        reasons = {}
+
         if target.get('monitor_files', False) and 'file_hashes' in baseline:
             file_path = target.get('file_path')
             if file_path:
                 current_hashes = get_file_hashes('vulnerable_app', file_path)
                 if current_hashes:
                     baseline_hashes = baseline['file_hashes']
+                    print(f"Baseline hashes: {baseline_hashes}")
+                    print(f"Current hashes: {current_hashes}")
 
                     baseline_files = set(baseline_hashes.keys())
                     current_files = set(current_hashes.keys())
@@ -61,17 +72,19 @@ class AnalysisEngine:
                     deleted_files = baseline_files - current_files
                     common_files = baseline_files.intersection(current_files)
 
-                    if new_files:
-                        for f in new_files:
-                            reasons.append(f"Phát hiện tệp mới: {f}")
-                    if deleted_files:
-                        for f in deleted_files:
-                            reasons.append(f"Phát hiện tệp bị xóa: {f}")
+                    print(f"New files: {new_files}")
+                    print(f"Deleted files: {deleted_files}")
+                    print(f"Common files: {common_files}")
 
-                    for f in common_files:
-                        if baseline_hashes[f] != current_hashes[f]:
-                            reasons.append(f"Phát hiện tệp bị sửa đổi: {f}")
+                    if new_files:
+                        reasons["added"] = new_files
+                    if deleted_files:
+                        reasons["removed"] = deleted_files
+
+                    modified_files = [f for f in common_files if baseline_hashes[f] != current_hashes[f]]
+                    if modified_files:
+                        reasons["modified"] = modified_files
                 else:
-                    reasons.append(f"Không thể lấy hash tệp hiện tại.")
+                    reasons["error"] = "Không thể lấy hash tệp hiện tại."
 
         return reasons

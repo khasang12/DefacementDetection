@@ -1,5 +1,3 @@
-version: '3.11'
-
 services:
   vulnerable_app:
     image: vulnerables/web-dvwa

@@ -56,7 +56,7 @@ def parse_monitor_urls(urls_str: str):
                 
                 # Check for FIM configuration
                 fim_path = os.getenv(f"FIM_PATH_{url_id}")
-                if fim_path and os.path.isdir(fim_path):
+                if fim_path:
                     target["monitor_files"] = True
                     target["file_path"] = fim_path
                     logger.info(f"Enabled file monitoring for {url_id} at {fim_path}")
@@ -160,7 +160,7 @@ def main():
 
         elif args.mode == 'monitor':
             logger.info("--- MONITORING MODE ---")
-            check_interval = int(os.getenv('MONITOR_INTERVAL_SECONDS', '60'))
+            check_interval = args.interval
             logger.info(f"Starting monitoring with {check_interval} second interval")
             logger.info("Press Ctrl+C to stop monitoring")
 
@@ -168,7 +168,7 @@ def main():
                 while True:
                     check_time = time.strftime('%Y-%m-%d %H:%M:%S')
                     logger.info(f"--- Starting monitoring cycle at {check_time} ---")
-                    
+
                     for target in monitor_targets:
                         url_id = target['id']
                         url = target['url']
@@ -179,7 +179,7 @@ def main():
                             logger.debug(f"Checking DOM for {url_id}")
                             html = capture_website_data(url)
                             if html:
-                                reasons = engine.analyze(target)
+                                reasons = engine.analyze_dom(target)
                                 if reasons:
                                     alert_msg = f"DOM changes detected: {', '.join(reasons)}"
                                     logger.warning(f"{url_id}: {alert_msg}")
@@ -192,10 +192,14 @@ def main():
                         # Check for file changes
                         if target.get('monitor_files'):
                             logger.debug(f"Checking files for {url_id}")
-                            file_changes = engine.analyze(target)
+                            file_changes = engine.analyze_fim(target)
                             
                             if any(file_changes.values()):
                                 changes = []
+                                if file_changes['error']:
+                                    logger.warning(f"{url_id}: Unable to track files")
+                                    alerter.alert(url_id, "Unable to track files")
+                                    return
                                 if file_changes['added']:
                                     changes.append(f"Added: {len(file_changes['added'])} files")
                                     logger.warning(f"{url_id}: {len(file_changes['added'])} files added")
@@ -224,6 +228,7 @@ def main():
         return 1
     
     return 0
+
 
 if __name__ == "__main__":
     main()
