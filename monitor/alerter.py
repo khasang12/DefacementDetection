@@ -21,32 +21,32 @@ class Alerter:
             self.sendgrid_client = SendGridAPIClient(os.getenv('SENDGRID_API_KEY'))
 
     def send_sms_alert(self, url: str, reason: str):
-        message_body = f" Website: {url} | Lý do: {reason}"
+        message_body = f" Website: {url} | Reason: {reason}"
         try:
             message = self.twilio_client.messages.create(
                 body=message_body,
                 from_=os.getenv('TWILIO_FROM_NUMBER'),
                 to=os.getenv('SMS_RECIPIENT')
             )
-            print(f"  -> Đã gửi cảnh báo SMS thành công, SID: {message.sid}")
+            print(f"  -> Successfully sent SMS alert, SID: {message.sid}")
         except Exception as e:
-            print(f"  -> Lỗi khi gửi SMS: {e}")
+            print(f"  -> Error sending SMS: {e}")
 
     def send_email_alert(self, url: str, reason: str):
         message = Mail(
             from_email=os.getenv('SENDGRID_FROM_EMAIL'),
             to_emails=os.getenv('EMAIL_RECIPIENT'),
-            subject=f" Phát hiện Defacement trên {url}",
-            html_content=f"<strong>Phát hiện dấu hiệu tấn công defacement!</strong><br><p><strong>URL:</strong> {url}</p><p><strong>Chi tiết:</strong> {reason}</p><p>Vui lòng kiểm tra hệ thống ngay lập tức.</p>"
+            subject=f" Defacement detected on {url}",
+            html_content=f"<strong>Defacement detected!</strong><br><p><strong>URL:</strong> {url}</p><p><strong>Details:</strong> {reason}</p><p>Please check the system immediately.</p>"
         )
         try:
             response = self.sendgrid_client.send(message)
-            print(f"  -> Đã gửi cảnh báo Email thành công, Status Code: {response.status_code}")
+            print(f"  -> Successfully sent email alert, Status Code: {response.status_code}")
         except Exception as e:
-            print(f"  -> Lỗi khi gửi Email: {e}")
+            print(f"  -> Error sending email: {e}")
 
     def alert(self, url: str, reason: str):
-        print(f"!!! PHÁT HIỆN DEFACEMENT: {url} - {reason}!!!")
+        print(f"!!! DEFACEMENT DETECTED: {url} - {reason}!!!")
         if self.enable_sms and self.twilio_client:
             self.send_sms_alert(url, reason)
         if self.enable_email and self.sendgrid_client:

@@ -15,7 +15,6 @@ def capture_website_data(url: str):
             'Connection': 'keep-alive'
         }
         response = requests.get(url, headers=headers, timeout=10)
-        print(response.text)
         return response.text
     except requests.exceptions.RequestException as e:
         print(f"Error capturing website data: {e}")

@@ -5,6 +5,7 @@ import logging
 import argparse
 from dotenv import load_dotenv
 
+from bs4 import BeautifulSoup
 from agent import capture_website_data, get_file_hashes
 from engine import AnalysisEngine
 from alerter import Alerter
@@ -90,6 +91,7 @@ def ensure_directories():
         logger.error(f"Failed to create required directories: {str(e)}")
         return False
 
+
 def main():
     """Main entry point for the monitoring application."""
     try:
@@ -97,11 +99,11 @@ def main():
         load_dotenv()
         
         # Setup argument parser
-        parser = argparse.ArgumentParser(description="Hệ thống giám sát Defacement.")
+        parser = argparse.ArgumentParser(description="Defacement Monitoring System.")
         parser.add_argument('--mode', choices=['baseline', 'monitor'], required=True,
-                          help="Chế độ hoạt động: 'baseline' để tạo trạng thái gốc, 'monitor' để giám sát.")
+                          help="Operating mode: 'baseline' to create the initial state, 'monitor' to monitor.")
         parser.add_argument('--interval', type=int, default=300,
-                          help="Khoảng thời gian giữa các lần kiểm tra (giây)")
+                          help="Interval between checks (seconds)")
         args = parser.parse_args()
         
         # Ensure required directories exist
@@ -137,9 +139,11 @@ def main():
                     logger.info(f"Capturing DOM content for {url_id}")
                     html = capture_website_data(url)
                     if html:
-                        dom_hash = hashlib.sha256(html.encode('utf-8')).hexdigest()
-                        baseline_data['dom_hash'] = dom_hash
-                        logger.info(f"Created DOM hash for {url_id}")
+                        soup = BeautifulSoup(html, 'html.parser')
+                        structure = engine.get_dom_structure(soup)
+                        structure_hash = engine.calculate_hash(structure)
+                        baseline_data['dom_structure_hash'] = structure_hash
+                        logger.info(f"Created DOM structure hash for {url_id}")
 
                 # Capture file hashes if file monitoring is enabled
                 if target.get('monitor_files'):
@@ -185,7 +189,7 @@ def main():
                                     logger.warning(f"{url_id}: {alert_msg}")
                                     alerter.alert(url_id, alert_msg)
                                 else:
-                                    logger.debug(f"No DOM changes detected for {url_id}")
+                                    logger.info(f"No DOM changes detected for {url_id}")
                             else:
                                 logger.error(f"Failed to capture DOM for {url_id}")
 

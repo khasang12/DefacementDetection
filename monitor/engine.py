@@ -1,6 +1,7 @@
 import json
 import os
 import hashlib
+from bs4 import BeautifulSoup
 from agent import capture_website_data, get_file_hashes
 
 
@@ -9,6 +10,15 @@ class AnalysisEngine:
         self.baseline_dir = baseline_dir
         if not os.path.exists(self.baseline_dir):
             os.makedirs(self.baseline_dir)
+
+    def get_dom_structure(self, soup):
+        """Recursively traverses the DOM and returns a string representation of the structure."""
+        structure = ""
+        for tag in soup.find_all(True, recursive=False):
+            structure += tag.name
+            if tag.find_all(True, recursive=False):
+                structure += "(" + self.get_dom_structure(tag) + ")"
+        return structure
 
     def calculate_hash(self, content: str) -> str:
         return hashlib.sha256(content.encode('utf-8')).hexdigest()
@@ -31,19 +41,21 @@ class AnalysisEngine:
 
         baseline = self.load_baseline(url_id)
         if not baseline:
-            return [f"Không tìm thấy baseline cho {url_id}."]
+            return [f"Baseline not found for {url_id}."]
 
         reasons = []
 
-        if target.get('monitor_dom', False) and 'dom_hash' in baseline:
+        if target.get('monitor_dom', False) and 'dom_structure_hash' in baseline:
             html = capture_website_data(url)
             if html:
-                current_dom_hash = self.calculate_hash(html)
-                print(current_dom_hash, baseline['dom_hash'])
-                if current_dom_hash != baseline['dom_hash']:
-                    reasons.append(f"Phát hiện thay đổi trong DOM/giao diện của trang.")
+                soup = BeautifulSoup(html, 'html.parser')
+                current_structure = self.get_dom_structure(soup)
+                current_structure_hash = self.calculate_hash(current_structure)
+
+                if current_structure_hash != baseline['dom_structure_hash']:
+                    reasons.append(f"Change detected in the DOM structure of the page.")
             else:
-                reasons.append(f"Không thể truy cập URL để kiểm tra DOM.")
+                reasons.append(f"Could not access URL to check DOM.")
         return reasons
 
     def analyze_fim(self, target: dict) -> dict:
@@ -52,7 +64,7 @@ class AnalysisEngine:
 
         baseline = self.load_baseline(url_id)
         if not baseline:
-            return {"error": f"Không tìm thấy baseline cho {url_id}."}
+            return {"error": f"Baseline not found for {url_id}."}
 
         reasons = {}
 
@@ -85,6 +97,6 @@ class AnalysisEngine:
                     if modified_files:
                         reasons["modified"] = modified_files
                 else:
-                    reasons["error"] = "Không thể lấy hash tệp hiện tại."
+                    reasons["error"] = "Could not get current file hashes."
 
         return reasons
