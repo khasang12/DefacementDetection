@@ -31,7 +31,7 @@ class AnalysisEngine:
     def load_baseline(self, url_id: str) -> dict:
         baseline_path = os.path.join(self.baseline_dir, f"{url_id}_baseline.json")
         if not os.path.exists(baseline_path):
-            return None
+            return {}
         with open(baseline_path, 'r') as f:
             return json.load(f)
 
@@ -60,8 +60,6 @@ class AnalysisEngine:
 
     def analyze_fim(self, target: dict) -> dict:
         url_id = target['id']
-        url = target['url']
-
         baseline = self.load_baseline(url_id)
         if not baseline:
             return {"error": f"Baseline not found for {url_id}."}
@@ -74,8 +72,6 @@ class AnalysisEngine:
                 current_hashes = get_file_hashes('vulnerable_app', file_path)
                 if current_hashes:
                     baseline_hashes = baseline['file_hashes']
-                    print(f"Baseline hashes: {baseline_hashes}")
-                    print(f"Current hashes: {current_hashes}")
 
                     baseline_files = set(baseline_hashes.keys())
                     current_files = set(current_hashes.keys())
@@ -83,10 +79,6 @@ class AnalysisEngine:
                     new_files = current_files - baseline_files
                     deleted_files = baseline_files - current_files
                     common_files = baseline_files.intersection(current_files)
-
-                    print(f"New files: {new_files}")
-                    print(f"Deleted files: {deleted_files}")
-                    print(f"Common files: {common_files}")
 
                     if new_files:
                         reasons["added"] = new_files

@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from twilio.rest import Client as TwilioClient
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
+from logger import logger
 
 
 class Alerter:
@@ -28,25 +29,30 @@ class Alerter:
                 from_=os.getenv('TWILIO_FROM_NUMBER'),
                 to=os.getenv('SMS_RECIPIENT')
             )
-            print(f"  -> Successfully sent SMS alert, SID: {message.sid}")
+            logger.info(f"  -> Successfully sent SMS alert, SID: {message.sid}")
         except Exception as e:
-            print(f"  -> Error sending SMS: {e}")
+            logger.error(f"  -> Error sending SMS: {e}")
 
     def send_email_alert(self, url: str, reason: str):
         message = Mail(
             from_email=os.getenv('SENDGRID_FROM_EMAIL'),
             to_emails=os.getenv('EMAIL_RECIPIENT'),
             subject=f" Defacement detected on {url}",
-            html_content=f"<strong>Defacement detected!</strong><br><p><strong>URL:</strong> {url}</p><p><strong>Details:</strong> {reason}</p><p>Please check the system immediately.</p>"
+            html_content=(
+                f"<strong>Defacement detected!</strong><br>"
+                f"<p><strong>URL:</strong> {url}</p>"
+                f"<p><strong>Details:</strong> {reason}</p>"
+                "<p>Please check the system immediately.</p>"
+            )
         )
         try:
             response = self.sendgrid_client.send(message)
-            print(f"  -> Successfully sent email alert, Status Code: {response.status_code}")
+            logger.info(f"  -> Successfully sent email alert, Status Code: {response.status_code}")
         except Exception as e:
-            print(f"  -> Error sending email: {e}")
+            logger.error(f"  -> Error sending email: {e}")
 
     def alert(self, url: str, reason: str):
-        print(f"!!! DEFACEMENT DETECTED: {url} - {reason}!!!")
+        logger.info(f"!!! DEFACEMENT DETECTED: {url} - {reason}!!!")
         if self.enable_sms and self.twilio_client:
             self.send_sms_alert(url, reason)
         if self.enable_email and self.sendgrid_client:

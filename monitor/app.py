@@ -1,7 +1,6 @@
-from bs4 import BeautifulSoup
 import requests
 import time
-import os
+from logger import logger
 
 
 def check_website():
@@ -19,16 +18,16 @@ def check_website():
 
 
 def main():
-    print("Starting website monitoring service...")
+    logger.info("Starting website monitoring service...")
     
     while True:
         status, message = check_website()
         timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
         
         if status:
-            print(f"[{timestamp}] {message}")
+            logger.info(f"[{timestamp}] {message}")
         else:
-            print(f"[{timestamp}] WARNING: {message}")
+            logger.warn(f"[{timestamp}] WARNING: {message}")
         
         # Check every 60 seconds
         time.sleep(60)

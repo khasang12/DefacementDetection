@@ -1,7 +1,6 @@
-import os
-import time
 import docker
 import requests
+from logger import logger
 
 
 def capture_website_data(url: str):
@@ -17,36 +16,38 @@ def capture_website_data(url: str):
         response = requests.get(url, headers=headers, timeout=10)
         return response.text
     except requests.exceptions.RequestException as e:
-        print(f"Error capturing website data: {e}")
+        logger.error(f"Error capturing website data: {e}")
         return None
 
 
-def get_file_hashes(container_name: str, path: str) -> dict:
+def get_file_hashes(service_name: str, path: str) -> dict:
     """
     Get SHA256 hashes of all files in the specified path within a container.
     
     Args:
-        container_name: Name of the container to check
+        service_name: Name of the docker-compose service to check
         path: Path within the container to scan for files
         
     Returns:
         dict: Dictionary mapping file paths to their SHA256 hashes
     """
     try:
-        print(f"Getting file hashes from container {container_name} at path {path}")
+        logger.info(f"Getting file hashes from service {service_name} at path {path}")
         client = docker.from_env()
-        container = client.containers.get(f"defacement-demo_{container_name}_1")
+        
+        # Find the container by service name label
+        containers = client.containers.list(filters={"label": f"com.docker.compose.service={service_name}"})
+        if not containers:
+            logger.error(f"Container for service '{service_name}' not found. Make sure docker-compose is running.")
+            return {}
+        container = containers[0]
 
         # Create the find command to get file hashes
-        command = f"find {path} -type f -exec sha256sum {{}} \; 2>/dev/null || true"
-        print(f"Executing command in container: {command}")
+        command = f"sh -c \"find {path} -type f -exec sha256sum {{}} \; 2>/dev/null || true\""
         exit_code, output = container.exec_run(command)
-        
-        print(f"Command exit code: {exit_code}")
-        print(f"Command output: {output.decode('utf-8')}")
 
         if exit_code != 0:
-            print(f"Error executing command in container. Exit code: {exit_code}")
+            logger.error(f"Error executing command in container. Exit code: {exit_code}")
             return {}
             
         # Parse the output into a dictionary of {file: hash}
@@ -63,17 +64,9 @@ def get_file_hashes(container_name: str, path: str) -> dict:
                     file_hash, file_path = parts
                     file_hashes[file_path.strip()] = file_hash.strip()
             except Exception as e:
-                print(f"Error parsing line: {line}. Error: {str(e)}")
+                logger.error(f"Error parsing line: {line}. Error: {str(e)}")
                 
-        print(f"Found {len(file_hashes)} files in {path}")
         return file_hashes
-        
-    except docker.errors.NotFound:
-        print(f"Container '{container_name}' not found. Make sure docker-compose is running.")
-        return {}
-    except docker.errors.APIError as e:
-        print(f"Docker API error: {str(e)}")
-        return {}
     except Exception as e:
-        print(f"Unexpected error in get_file_hashes: {str(e)}")
+        logger.error(f"Unexpected error in get_file_hashes: {str(e)}")
         return {}

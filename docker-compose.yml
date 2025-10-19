@@ -13,6 +13,7 @@ services:
       context: ./monitor
     volumes:
       - ./monitor:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - vulnerable_app
     networks:

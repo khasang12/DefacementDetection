@@ -1,7 +1,6 @@
 import hashlib
 import os
 import time
-import logging
 import argparse
 from dotenv import load_dotenv
 
@@ -9,17 +8,7 @@ from bs4 import BeautifulSoup
 from agent import capture_website_data, get_file_hashes
 from engine import AnalysisEngine
 from alerter import Alerter
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler('monitor.log')
-    ]
-)
-logger = logging.getLogger(__name__)
+from logger import logger
 
 
 def parse_monitor_urls(urls_str: str):
@@ -148,7 +137,7 @@ def main():
                 # Capture file hashes if file monitoring is enabled
                 if target.get('monitor_files'):
                     logger.info(f"Capturing file hashes for {url_id} at {target['file_path']}")
-                    file_hashes = get_file_hashes(target['id'], target['file_path'])
+                    file_hashes = get_file_hashes('vulnerable_app', target['file_path'])
                     if file_hashes:
                         baseline_data['file_hashes'] = file_hashes
                         logger.info(f"Captured {len(file_hashes)} file hashes for {url_id}")
@@ -200,24 +189,27 @@ def main():
                             
                             if any(file_changes.values()):
                                 changes = []
-                                if file_changes['error']:
+                                if file_changes.get('error', False):
                                     logger.warning(f"{url_id}: Unable to track files")
                                     alerter.alert(url_id, "Unable to track files")
                                     return
-                                if file_changes['added']:
-                                    changes.append(f"Added: {len(file_changes['added'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['added'])} files added")
-                                if file_changes['modified']:
-                                    changes.append(f"Modified: {len(file_changes['modified'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['modified'])} files modified")
-                                if file_changes['removed']:
-                                    changes.append(f"Removed: {len(file_changes['removed'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['removed'])} files removed")
+                                if file_changes.get('added', False):
+                                    added_files = [f"{file} in {target['file_path']}" for file in file_changes['added']]
+                                    changes.append(f"Added: {len(file_changes['added'])} files ({', '.join(added_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['added'])} files added in {target['file_path']}")
+                                if file_changes.get('modified', False):
+                                    modified_files = [f"{file} in {target['file_path']}" for file in file_changes['modified']]
+                                    changes.append(f"Modified: {len(file_changes['modified'])} files ({', '.join(modified_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['modified'])} files modified in {target['file_path']}")
+                                if file_changes.get('removed', False):
+                                    removed_files = [f"{file} in {target['file_path']}" for file in file_changes['removed']]
+                                    changes.append(f"Removed: {len(file_changes['removed'])} files ({', '.join(removed_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['removed'])} files removed in {target['file_path']}")
                                 
                                 alert_msg = f"File changes detected: {', '.join(changes)}"
                                 alerter.alert(url_id, alert_msg)
                             else:
-                                logger.debug(f"No file changes detected for {url_id}")
+                                logger.info(f"No file changes detected for {url_id}")
 
                     logger.info(f"Completed monitoring cycle. Next check in {check_interval} seconds")
                     time.sleep(check_interval)
