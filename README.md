@@ -72,7 +72,7 @@ MONITOR_INTERVAL_SECONDS=60
 Start the `vulnerable_app` and `monitor_app` services using Docker Compose:
 
 ```bash
-docker-compose up -d --build
+docker compose up -d --build
 ```
 
 ### 4. Create the Baseline
@@ -80,7 +80,7 @@ docker-compose up -d --build
 Before you can monitor for changes, you need to create a baseline of the current state of the website. Run the monitor in `baseline` mode:
 
 ```bash
-docker-compose exec monitor_app python monitor.py --mode baseline
+docker compose exec monitor_app python monitor.py --mode baseline
 ```
 
 This will create a `..._baseline.json` file in the `monitor/baselines/` directory containing the DOM hash and file hashes of the target application.
@@ -90,10 +90,10 @@ This will create a `..._baseline.json` file in the `monitor/baselines/` director
 Once the baseline is created, you can start the monitoring process with this command:
 
 ```bash
-docker-compose exec monitor_app python monitor.py --mode monitor
+docker compose exec monitor_app python monitor.py --mode monitor --interval 300
 ```
 
-The monitor will now run continuously, checking for changes every 60 seconds (or as configured in `.env`). If any changes are detected, it will print a warning to the console and send alerts if configured.
+The monitor will now run continuously, checking for changes every 60 seconds (or as configured in `.env` or terminal command). If any changes are detected, it will print a warning to the console and send alerts if configured.
 
 ## Project Structure
 

