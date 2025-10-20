@@ -1,0 +1,1 @@
+docker compose exec vulnerable_app /bin/sh -c "echo \"<script>document.body.innerHTML = '<h1>Hacked by Client-Side Script</h1>'</script>\" >> /var/www/html/login.php"

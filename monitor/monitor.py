@@ -1,24 +1,14 @@
 import hashlib
 import os
 import time
-import logging
 import argparse
 from dotenv import load_dotenv
 
+from bs4 import BeautifulSoup
 from agent import capture_website_data, get_file_hashes
 from engine import AnalysisEngine
 from alerter import Alerter
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler('monitor.log')
-    ]
-)
-logger = logging.getLogger(__name__)
+from logger import logger
 
 
 def parse_monitor_urls(urls_str: str):
@@ -56,7 +46,7 @@ def parse_monitor_urls(urls_str: str):
                 
                 # Check for FIM configuration
                 fim_path = os.getenv(f"FIM_PATH_{url_id}")
-                if fim_path and os.path.isdir(fim_path):
+                if fim_path:
                     target["monitor_files"] = True
                     target["file_path"] = fim_path
                     logger.info(f"Enabled file monitoring for {url_id} at {fim_path}")
@@ -90,6 +80,7 @@ def ensure_directories():
         logger.error(f"Failed to create required directories: {str(e)}")
         return False
 
+
 def main():
     """Main entry point for the monitoring application."""
     try:
@@ -97,11 +88,11 @@ def main():
         load_dotenv()
         
         # Setup argument parser
-        parser = argparse.ArgumentParser(description="Hệ thống giám sát Defacement.")
+        parser = argparse.ArgumentParser(description="Defacement Monitoring System.")
         parser.add_argument('--mode', choices=['baseline', 'monitor'], required=True,
-                          help="Chế độ hoạt động: 'baseline' để tạo trạng thái gốc, 'monitor' để giám sát.")
+                          help="Operating mode: 'baseline' to create the initial state, 'monitor' to monitor.")
         parser.add_argument('--interval', type=int, default=300,
-                          help="Khoảng thời gian giữa các lần kiểm tra (giây)")
+                          help="Interval between checks (seconds)")
         args = parser.parse_args()
         
         # Ensure required directories exist
@@ -137,14 +128,16 @@ def main():
                     logger.info(f"Capturing DOM content for {url_id}")
                     html = capture_website_data(url)
                     if html:
-                        dom_hash = hashlib.sha256(html.encode('utf-8')).hexdigest()
-                        baseline_data['dom_hash'] = dom_hash
-                        logger.info(f"Created DOM hash for {url_id}")
+                        soup = BeautifulSoup(html, 'html.parser')
+                        structure = engine.get_dom_structure(soup)
+                        structure_hash = engine.calculate_hash(structure)
+                        baseline_data['dom_structure_hash'] = structure_hash
+                        logger.info(f"Created DOM structure hash for {url_id}")
 
                 # Capture file hashes if file monitoring is enabled
                 if target.get('monitor_files'):
                     logger.info(f"Capturing file hashes for {url_id} at {target['file_path']}")
-                    file_hashes = get_file_hashes(target['id'], target['file_path'])
+                    file_hashes = get_file_hashes('vulnerable_app', target['file_path'])
                     if file_hashes:
                         baseline_data['file_hashes'] = file_hashes
                         logger.info(f"Captured {len(file_hashes)} file hashes for {url_id}")
@@ -160,7 +153,7 @@ def main():
 
         elif args.mode == 'monitor':
             logger.info("--- MONITORING MODE ---")
-            check_interval = int(os.getenv('MONITOR_INTERVAL_SECONDS', '60'))
+            check_interval = args.interval
             logger.info(f"Starting monitoring with {check_interval} second interval")
             logger.info("Press Ctrl+C to stop monitoring")
 
@@ -168,7 +161,7 @@ def main():
                 while True:
                     check_time = time.strftime('%Y-%m-%d %H:%M:%S')
                     logger.info(f"--- Starting monitoring cycle at {check_time} ---")
-                    
+
                     for target in monitor_targets:
                         url_id = target['id']
                         url = target['url']
@@ -179,37 +172,44 @@ def main():
                             logger.debug(f"Checking DOM for {url_id}")
                             html = capture_website_data(url)
                             if html:
-                                reasons = engine.analyze(target)
+                                reasons = engine.analyze_dom(target)
                                 if reasons:
                                     alert_msg = f"DOM changes detected: {', '.join(reasons)}"
                                     logger.warning(f"{url_id}: {alert_msg}")
                                     alerter.alert(url_id, alert_msg)
                                 else:
-                                    logger.debug(f"No DOM changes detected for {url_id}")
+                                    logger.info(f"No DOM changes detected for {url_id}")
                             else:
                                 logger.error(f"Failed to capture DOM for {url_id}")
 
                         # Check for file changes
                         if target.get('monitor_files'):
                             logger.debug(f"Checking files for {url_id}")
-                            file_changes = engine.analyze(target)
+                            file_changes = engine.analyze_fim(target)
                             
                             if any(file_changes.values()):
                                 changes = []
-                                if file_changes['added']:
-                                    changes.append(f"Added: {len(file_changes['added'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['added'])} files added")
-                                if file_changes['modified']:
-                                    changes.append(f"Modified: {len(file_changes['modified'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['modified'])} files modified")
-                                if file_changes['removed']:
-                                    changes.append(f"Removed: {len(file_changes['removed'])} files")
-                                    logger.warning(f"{url_id}: {len(file_changes['removed'])} files removed")
+                                if file_changes.get('error', False):
+                                    logger.warning(f"{url_id}: Unable to track files")
+                                    alerter.alert(url_id, "Unable to track files")
+                                    return
+                                if file_changes.get('added', False):
+                                    added_files = [f"{file} in {target['file_path']}" for file in file_changes['added']]
+                                    changes.append(f"Added: {len(file_changes['added'])} files ({', '.join(added_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['added'])} files added in {target['file_path']}")
+                                if file_changes.get('modified', False):
+                                    modified_files = [f"{file} in {target['file_path']}" for file in file_changes['modified']]
+                                    changes.append(f"Modified: {len(file_changes['modified'])} files ({', '.join(modified_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['modified'])} files modified in {target['file_path']}")
+                                if file_changes.get('removed', False):
+                                    removed_files = [f"{file} in {target['file_path']}" for file in file_changes['removed']]
+                                    changes.append(f"Removed: {len(file_changes['removed'])} files ({', '.join(removed_files)})")
+                                    logger.warning(f"{url_id}: {len(file_changes['removed'])} files removed in {target['file_path']}")
                                 
                                 alert_msg = f"File changes detected: {', '.join(changes)}"
                                 alerter.alert(url_id, alert_msg)
                             else:
-                                logger.debug(f"No file changes detected for {url_id}")
+                                logger.info(f"No file changes detected for {url_id}")
 
                     logger.info(f"Completed monitoring cycle. Next check in {check_interval} seconds")
                     time.sleep(check_interval)
@@ -224,6 +224,7 @@ def main():
         return 1
     
     return 0
+
 
 if __name__ == "__main__":
     main()

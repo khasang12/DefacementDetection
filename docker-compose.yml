@@ -1,5 +1,3 @@
-version: '3.11'
-
 services:
   vulnerable_app:
     image: vulnerables/web-dvwa
@@ -15,6 +13,7 @@ services:
       context: ./monitor
     volumes:
       - ./monitor:/app
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - vulnerable_app
     networks:

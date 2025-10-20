@@ -1,0 +1,1 @@
+docker compose exec vulnerable_app touch /var/www/html/my_shell.php
