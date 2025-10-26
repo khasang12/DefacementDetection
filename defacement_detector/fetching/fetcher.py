@@ -33,6 +33,11 @@ class ContentFetcher:
             f"Playwright Request: {request.method} {request.url} Headers: {request.headers}"
         )
 
+    def _debug_playwright_response(self, response):
+        self.logger.debug(
+            f"Playwright Response: {response.status} {response.url} Headers: {response.headers}"
+        )
+
     def fetch(
         self, url: str, method: str = "playwright"
     ) -> Tuple[Optional[str], Optional[bytes]]:
@@ -68,6 +73,7 @@ class ContentFetcher:
                 page = context.new_page()
 
                 page.on("request", self._debug_playwright_request)
+                page.on("response", self._debug_playwright_response)
 
                 page.goto(
                     url,

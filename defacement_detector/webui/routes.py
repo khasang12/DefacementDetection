@@ -273,7 +273,6 @@ def create_app(config: Config) -> Flask:
     def api_check_now(watch_uuid: str):
         """API endpoint to check a URL immediately."""
         try:
-            # Perform the actual check immediately
             result = perform_immediate_check(watch_uuid)
             return jsonify(result)
         except Exception as e:
