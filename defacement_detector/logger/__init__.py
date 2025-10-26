@@ -49,7 +49,7 @@ class DefectionDetectionLogger:
 
         # Main log file handler (with rotation)
         main_log_file = log_dir / "defection_detection.log"
-        file_handler = logging.handlers.RotatingFileHandler(
+        file_handler = std_logging.handlers.RotatingFileHandler(
             main_log_file,
             maxBytes=10 * 1024 * 1024,  # 10MB
             backupCount=5,
@@ -61,7 +61,7 @@ class DefectionDetectionLogger:
 
         # Error log file handler (for errors and critical only)
         error_log_file = log_dir / "errors.log"
-        error_handler = logging.handlers.RotatingFileHandler(
+        error_handler = std_logging.handlers.RotatingFileHandler(
             error_log_file,
             maxBytes=5 * 1024 * 1024,  # 5MB
             backupCount=3,
@@ -72,7 +72,7 @@ class DefectionDetectionLogger:
 
         # Alert log file handler (structured JSON for alerts)
         alert_log_file = log_dir / "alerts.json"
-        alert_handler = logging.handlers.RotatingFileHandler(
+        alert_handler = std_logging.handlers.RotatingFileHandler(
             alert_log_file,
             maxBytes=5 * 1024 * 1024,  # 5MB
             backupCount=3,
@@ -214,7 +214,7 @@ class ColoredFormatter(std_logging.Formatter):
         return super().format(record)
 
 
-class JsonFormatter(logging.Formatter):
+class JsonFormatter(std_logging.Formatter):
     """JSON formatter for structured logging."""
 
     def format(self, record):

@@ -2,7 +2,6 @@
 Content fetching module using Playwright and Selenium.
 """
 
-import os
 from typing import Tuple, Optional
 from playwright.sync_api import sync_playwright
 from selenium import webdriver
@@ -11,6 +10,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import time
+import traceback
 
 from logger import get_logger
 from config import get_config
@@ -81,9 +81,6 @@ class ContentFetcher:
                     timeout=self.timeout * 1000,
                     referer="https://google.com/",
                 )
-
-                # Wait a bit more for any dynamic content to load
-                time.sleep(self.config.PAGE_LOAD_DELAY)
 
                 html_content = page.content()
 

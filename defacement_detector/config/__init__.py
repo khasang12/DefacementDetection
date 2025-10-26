@@ -131,6 +131,15 @@ class Config:
         "your security",
         "all your base",
         "mess with the best",
+        "game bài",
+        "bắn cá",
+        "nổ hủ",
+        "bet88",
+        "casino",
+        "jackpot",
+        "uy tín",
+        "xổ số",
+        "đá gà",
     ]
 
     # Additional detection patterns and phrases for comprehensive coverage
