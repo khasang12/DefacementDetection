@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}History - {{ watch.url }}{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h1 class="card-title">📊 History for {{ watch.url }}</h1>
+        <a href="{{ url_for('index') }}" class="btn btn-secondary">
+            ← Back to Dashboard
+        </a>
+    </div>
+
+    <div class="alert alert-info">
+        <strong>Configuration:</strong>
+        <ul style="margin-top: 0.5rem; margin-left: 1.5rem;">
+            <li><strong>URL:</strong> {{ watch.url }}</li>
+            <li><strong>Check Interval:</strong> Every {{ watch.interval // 3600 }}h {{ (watch.interval % 3600) // 60 }}m</li>
+            <li><strong>Fetch Method:</strong> {{ watch.fetch_method }}</li>
+            <li><strong>Status:</strong> <span class="status status-{{ watch.status or 'new' }}">{{ watch.status or 'new' }}</span></li>
+            <li><strong>Last Checked:</strong> {{ watch.last_checked | timestamp_to_datetime if watch.last_checked else 'Never' }}</li>
+        </ul>
+    </div>
+
+    {% if history %}
+        <h3>📈 Snapshot History ({{ history|length }} snapshots)</h3>
+
+        {% if history|length > 1 %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Content</th>
+                    <th>Screenshot</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for snapshot in history %}
+                <tr>
+                    <td>
+                        <strong>{{ snapshot.date.strftime('%Y-%m-%d %H:%M:%S') }}</strong>
+                        <br><small class="text-muted">{{ snapshot.timestamp }}</small>
+                    </td>
+                    <td>
+                        {% if snapshot.html_exists %}
+                            <a href="{{ url_for('view_snapshot', watch_uuid=watch_uuid, timestamp=snapshot.timestamp) }}"
+                               class="btn btn-sm btn-primary">📄 View Content</a>
+                        {% else %}
+                            <span class="text-muted">❌ Missing</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if snapshot.png_exists %}
+                            <a href="{{ url_for('view_screenshot', watch_uuid=watch_uuid, timestamp=snapshot.timestamp) }}"
+                               class="btn btn-sm btn-secondary" target="_blank">🖼️ View Screenshot</a>
+                        {% else %}
+                            <span class="text-muted">❌ Missing</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if not loop.last %}
+                            {% set next_snapshot = history[loop.index0 - 1] %}
+                            <a href="{{ url_for('compare_snapshots', watch_uuid=watch_uuid, old_timestamp=snapshot.timestamp, new_timestamp=next_snapshot.timestamp) }}"
+                               class="btn btn-sm btn-secondary">
+                                🔍 Compare with {{ next_snapshot.date.strftime('%H:%M') }}
+                            </a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <div class="alert alert-warning">
+            Only one snapshot available. Comparison requires at least two snapshots.
+        </div>
+        {% endif %}
+
+    {% else %}
+        <div class="alert alert-info">
+            <h3>No history available</h3>
+            <p>No snapshots have been taken yet. The first check will create the baseline snapshot.</p>
+            <button onclick="checkNow('{{ watch_uuid }}')" class="btn btn-primary">
+                🔄 Run First Check
+            </button>
+        </div>
+    {% endif %}
+</div>
+
+{% if history and history|length > 1 %}
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">📊 Statistics</h2>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div class="card" style="text-align: center;">
+            <h3 style="font-size: 2rem; margin-bottom: 0.5rem;">{{ history|length }}</h3>
+            <p class="text-muted">Total Snapshots</p>
+        </div>
+        <div class="card" style="text-align: center;">
+            <h3 style="font-size: 2rem; margin-bottom: 0.5rem;">
+                {{ ((history[0].timestamp - history[-1].timestamp) // 86400) + 1 }}
+            </h3>
+            <p class="text-muted">Days Monitored</p>
+        </div>
+        <div class="card" style="text-align: center;">
+            <h3 style="font-size: 2rem; margin-bottom: 0.5rem;">
+                {{ "%.1f"|format((history|length / ((history[0].timestamp - history[-1].timestamp) / 86400 + 1))|float) }}
+            </h3>
+            <p class="text-muted">Checks Per Day</p>
+        </div>
+        <div class="card" style="text-align: center;">
+            <h3 style="font-size: 2rem; margin-bottom: 0.5rem;">
+                {{ history|selectattr('html_exists', 'equalto', true)|list|length }}
+            </h3>
+            <p class="text-muted">Complete Snapshots</p>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,44 @@
+
+services:
+  defacement_app:
+    build: .
+    container_name: defacement_app
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./datastore/data:/app/datastore/data
+    environment:
+      - PLAYWRIGHT_DRIVER_URL=ws://browser-sockpuppet-chrome:3000
+      - WEBDRIVER_URL=http://browser-selenium-chrome:4444/wd/hub
+      - DATA_PATH=/app/datastore/data
+      - NUM_WORKERS=2
+      - DEBUG=False
+      - LOG_LEVEL=DEBUG
+    restart: unless-stopped
+    depends_on:
+      browser-sockpuppet-chrome:
+        condition: service_started
+      browser-selenium-chrome:
+        condition: service_started
+
+  browser-sockpuppet-chrome:
+    hostname: browser-sockpuppet-chrome
+    image: dgtlmoon/sockpuppetbrowser:latest
+    container_name: browser-sockpuppet-chrome
+    cap_add:
+      - SYS_ADMIN
+    restart: unless-stopped
+    environment:
+      - SCREEN_WIDTH=1920
+      - SCREEN_HEIGHT=1024
+
+  browser-selenium-chrome:
+    hostname: browser-selenium-chrome
+    image: selenium/standalone-chrome:4
+    container_name: browser-selenium-chrome
+    volumes:
+      - /dev/shm:/dev/shm
+    restart: unless-stopped
+
+volumes:
+  datastore_data:
