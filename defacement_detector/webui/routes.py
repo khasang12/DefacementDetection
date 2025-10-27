@@ -16,6 +16,7 @@ import os
 from datetime import datetime
 from typing import Dict, Any
 import traceback
+import collections
 
 from datastore.store import DataStore
 from fetching.fetcher import ContentFetcher
@@ -38,20 +39,52 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     alerter = Alerter(config)
     logger = get_logger("webui")
     history_path = config.HISTORY_PATH
+    
+    # Store the crawl queue in the app for use in routes
+    app.crawl_queue = crawl_queue
 
     @app.route("/")
     def index():
         """Main dashboard page."""
         watches = datastore.get_all_watches()
-        return render_template("index.html", watches=watches)
+        
+        # Create a counter for child watches to count pages for each site watch
+        child_counts = collections.Counter(w['parent_uuid'] for w in watches.values() if w.get('parent_uuid'))
+        
+        # Filter to only show top-level watches (those without a parent)
+        display_watches = {}
+        for uuid, watch in watches.items():
+            # Skip children, they are shown in details page
+            if watch.get('parent_uuid'):
+                continue
+            
+            # For site watches, add the child count
+            if watch.get('watch_type') == 'site':
+                watch['child_count'] = child_counts.get(uuid, 0)
+            
+            display_watches[uuid] = watch
+            
+        return render_template("index.html", watches=display_watches)
 
     @app.route("/add_watch", methods=["GET", "POST"])
     def add_watch():
         """Add a new URL to watch."""
         if request.method == "POST":
             url = request.form.get("url", "").strip()
-            interval = request.form.get("interval", "3600")
             fetch_method = request.form.get("fetch_method", "playwright")
+            
+            # Check if this is a site watch
+            is_site_watch = request.form.get("monitor_entire_site") == "on"
+            watch_type = "site" if is_site_watch else "url"
+            
+            if is_site_watch:
+                # For site watches, use crawl interval and set child interval
+                interval = int(request.form.get("crawl_interval", "86400"))
+                child_interval = int(request.form.get("child_interval", "3600"))
+            else:
+                # For URL watches, use the normal interval
+                interval = int(request.form.get("interval", "3600"))
+                child_interval = 3600  # Default/ignored for URL watches
 
             if not url:
                 flash("URL is required", "error")
@@ -64,8 +97,16 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
             except ValueError:
                 interval = 3600  # Default to 1 hour
 
-            watch_uuid = datastore.add_watch(url, interval, fetch_method)
-            flash(f"Added watch for {url}", "success")
+            # Add the watch with the appropriate parameters
+            watch_uuid = datastore.add_watch(
+                url, 
+                interval, 
+                fetch_method, 
+                watch_type=watch_type,
+                parent_uuid=None,
+                default_child_interval_seconds=child_interval
+            )
+            flash(f"Added {'site' if is_site_watch else 'URL'} watch for {url}", "success")
             return redirect(url_for("index"))
 
         return render_template("add_watch.html")
@@ -274,8 +315,20 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     def api_check_now(watch_uuid: str):
         """API endpoint to check a URL immediately."""
         try:
-            result = perform_immediate_check(watch_uuid)
-            return jsonify(result)
+            watch = datastore.get_watch(watch_uuid)
+            if not watch:
+                return jsonify({"success": False, "error": "Watch not found"})
+            
+            # Handle site vs URL watches differently
+            if watch.get('watch_type') == 'site':
+                if app.crawl_queue:
+                    app.crawl_queue.put(watch_uuid)
+                    return jsonify({"success": True, "message": "Site crawl queued"})
+                else:
+                    return jsonify({"success": False, "error": "Crawl queue not available"})
+            else:
+                result = perform_immediate_check(watch_uuid)
+                return jsonify(result)
         except Exception as e:
             logger.error(f"API check now failed for {watch_uuid}: {e}")
             return jsonify({"success": False, "error": str(e)})
@@ -379,6 +432,23 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
                     "selenium": selenium_ok,
                 },
             }
+        )
+
+    @app.route("/site/<site_watch_uuid>")
+    def site_details(site_watch_uuid: str):
+        """Show details for a Site Watch and list its child URL watches."""
+        parent_watch = datastore.get_watch(site_watch_uuid)
+        if not parent_watch or parent_watch.get('watch_type') != 'site':
+            flash("Site watch not found", "error")
+            return redirect(url_for("index"))
+
+        child_watches = datastore.get_child_watches(site_watch_uuid)
+
+        return render_template(
+            "site_details.html",
+            parent_watch=parent_watch,
+            child_watches=child_watches,
+            parent_watch_uuid=site_watch_uuid
         )
 
     return app
