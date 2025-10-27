@@ -72,8 +72,8 @@ class ContentFetcher:
                 )
                 page = context.new_page()
 
-                page.on("request", self._debug_playwright_request)
-                page.on("response", self._debug_playwright_response)
+                # page.on("request", self._debug_playwright_request)
+                # page.on("response", self._debug_playwright_response)
 
                 page.goto(
                     url,

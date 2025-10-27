@@ -58,7 +58,7 @@ def setup_logging(log_level: str = "INFO", log_dir: str = "logs"):
     # Create console handler with colors
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(ColoredFormatter(
-        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        "%(asctime)s - %(name)s - %(filename)s:%(lineno)d - %(levelname)s - %(message)s"
     ))
     
     # Create file handler without colors

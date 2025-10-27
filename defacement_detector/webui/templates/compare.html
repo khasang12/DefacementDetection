@@ -6,7 +6,7 @@
 <div class="card">
     <div class="card-header">
         <h1 class="card-title">🔍 Compare Snapshots: {{ watch.url }}</h1>
-        <a href="{{ url_for('history', watch_uuid=watch.id) }}" class="btn btn-secondary">
+        <a href="{{ url_for('history', watch_uuid=watch_uuid) }}" class="btn btn-secondary">
             ← Back to History
         </a>
     </div>
@@ -71,7 +71,7 @@
             <div>
                 <h4 style="margin-bottom: 0.5rem;">Old Version ({{ old_timestamp | timestamp_to_datetime }})</h4>
                 <div class="screenshot-container">
-                    <img src="{{ url_for('view_screenshot', watch_uuid=watch.id, timestamp=old_timestamp) }}"
+                    <img src="{{ url_for('view_screenshot', watch_uuid=watch_uuid, timestamp=old_timestamp) }}"
                          alt="Old screenshot"
                          loading="lazy">
                 </div>
@@ -79,7 +79,7 @@
             <div>
                 <h4 style="margin-bottom: 0.5rem;">New Version ({{ new_timestamp | timestamp_to_datetime }})</h4>
                 <div class="screenshot-container">
-                    <img src="{{ url_for('view_screenshot', watch_uuid=watch.id, timestamp=new_timestamp) }}"
+                    <img src="{{ url_for('view_screenshot', watch_uuid=watch_uuid, timestamp=new_timestamp) }}"
                          alt="New screenshot"
                          loading="lazy">
                 </div>
@@ -121,16 +121,16 @@
             <h2 class="card-title">🔍 Analysis Actions</h2>
         </div>
         <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-            <a href="{{ url_for('view_snapshot', watch_uuid=watch.id, timestamp=old_timestamp) }}" class="btn btn-secondary">
+            <a href="{{ url_for('view_snapshot', watch_uuid=watch_uuid, timestamp=old_timestamp) }}" class="btn btn-secondary">
                 📄 View Old Content
             </a>
-            <a href="{{ url_for('view_snapshot', watch_uuid=watch.id, timestamp=new_timestamp) }}" class="btn btn-secondary">
+            <a href="{{ url_for('view_snapshot', watch_uuid=watch_uuid, timestamp=new_timestamp) }}" class="btn btn-secondary">
                 📄 View New Content
             </a>
-            <button onclick="checkNow('{{ watch.id }}')" class="btn btn-primary">
+            <button onclick="checkNow('{{ watch_uuid }}')" class="btn btn-primary">
                 🔄 Check Again Now
             </button>
-            <a href="{{ url_for('history', watch_uuid=watch.id) }}" class="btn btn-secondary">
+            <a href="{{ url_for('history', watch_uuid=watch_uuid) }}" class="btn btn-secondary">
                 📊 View Full History
             </a>
         </div>

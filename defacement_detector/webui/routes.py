@@ -15,6 +15,7 @@ from flask import (
 import os
 from datetime import datetime
 from typing import Dict, Any
+import traceback
 
 from datastore.store import DataStore
 from fetching.fetcher import ContentFetcher
@@ -33,7 +34,7 @@ def create_app(config: Config) -> Flask:
     # Initialize components
     datastore = DataStore(config)
     fetcher = ContentFetcher(config)
-    diff_calculator = DiffCalculator()
+    diff_calculator = DiffCalculator(config)
     detector = DefacementDetector()
     alerter = Alerter(config)
     logger = get_logger("webui")
@@ -140,7 +141,7 @@ def create_app(config: Config) -> Flask:
             content = f.read()
 
         return render_template(
-            "snapshot.html", watch=watch, timestamp=timestamp_int, content=content
+            "snapshot.html", watch=watch, watch_uuid=watch_uuid, timestamp=timestamp_int, content=content
         )
 
     @app.route("/api/test_fetch", methods=["POST"])
@@ -263,6 +264,7 @@ def create_app(config: Config) -> Flask:
 
         except Exception as e:
             logger.error(f"Error during immediate check for {watch_uuid}: {e}")
+            logger.debug(traceback.format_exc())
             try:
                 datastore.update_watch_status(watch_uuid, "error")
             except:
@@ -341,6 +343,7 @@ def create_app(config: Config) -> Flask:
         return render_template(
             "compare.html",
             watch=watch,
+            watch_uuid=watch_uuid,
             old_timestamp=old_ts,
             new_timestamp=new_ts,
             diff_html=diff_html,
