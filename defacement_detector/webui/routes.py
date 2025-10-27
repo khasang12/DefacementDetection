@@ -26,13 +26,12 @@ from config import Config
 from logger import get_logger
 
 
-def create_app(config: Config) -> Flask:
+def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     """Create and configure the Flask application."""
     app = Flask(__name__)
     app.secret_key = os.urandom(24)  # For flash messages
 
     # Initialize components
-    datastore = DataStore(config)
     fetcher = ContentFetcher(config)
     diff_calculator = DiffCalculator()
     detector = DefacementDetector()
