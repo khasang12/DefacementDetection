@@ -4,7 +4,7 @@ Provides centralized logging configuration with file and console output.
 """
 
 import logging as std_logging
-import logging.handlers
+
 import sys
 from datetime import datetime
 from typing import Optional, Dict, Any
@@ -12,12 +12,11 @@ import json
 from pathlib import Path
 from config import get_config
 
+
 class DefectionDetectionLogger:
     """Centralized logger for the Defection Detection System."""
 
-    def __init__(self, name: str, 
-                 log_level: str,
-                 log_dir: str):
+    def __init__(self, name: str, log_level: str, log_dir: str):
         """
         Initialize the logger.
 
@@ -53,7 +52,7 @@ class DefectionDetectionLogger:
             main_log_file,
             maxBytes=10 * 1024 * 1024,  # 10MB
             backupCount=5,
-            encoding='utf-8'
+            encoding="utf-8",
         )
         file_handler.setLevel(self.log_level)
         file_formatter = self._get_file_formatter()
@@ -65,7 +64,7 @@ class DefectionDetectionLogger:
             error_log_file,
             maxBytes=5 * 1024 * 1024,  # 5MB
             backupCount=3,
-            encoding='utf-8'
+            encoding="utf-8",
         )
         error_handler.setLevel(std_logging.ERROR)
         error_handler.setFormatter(file_formatter)
@@ -76,7 +75,7 @@ class DefectionDetectionLogger:
             alert_log_file,
             maxBytes=5 * 1024 * 1024,  # 5MB
             backupCount=3,
-            encoding='utf-8'
+            encoding="utf-8",
         )
         alert_handler.setLevel(std_logging.INFO)
         alert_handler.addFilter(AlertFilter())
@@ -92,15 +91,15 @@ class DefectionDetectionLogger:
     def _get_console_formatter(self) -> std_logging.Formatter:
         """Get console formatter with colors."""
         return ColoredFormatter(
-            fmt='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
+            fmt="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
         )
 
     def _get_file_formatter(self) -> std_logging.Formatter:
         """Get file formatter."""
         return std_logging.Formatter(
-            fmt='%(asctime)s - %(name)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
+            fmt="%(asctime)s - %(name)s - %(levelname)s - %(funcName)s:%(lineno)d - %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
         )
 
     def _get_json_formatter(self) -> std_logging.Formatter:
@@ -111,8 +110,13 @@ class DefectionDetectionLogger:
         """Get the configured logger instance."""
         return self.logger
 
-    def log_watch_event(self, watch_uuid: str, url: str, event_type: str,
-                       details: Optional[Dict[str, Any]] = None):
+    def log_watch_event(
+        self,
+        watch_uuid: str,
+        url: str,
+        event_type: str,
+        details: Optional[Dict[str, Any]] = None,
+    ):
         """
         Log watch-specific events.
 
@@ -127,15 +131,16 @@ class DefectionDetectionLogger:
             details_str = ", ".join(f"{k}: {v}" for k, v in details.items())
             message += f" - {details_str}"
 
-        if event_type in ['error', 'defaced']:
+        if event_type in ["error", "defaced"]:
             self.logger.error(message)
-        elif event_type in ['warning', 'changed']:
+        elif event_type in ["warning", "changed"]:
             self.logger.warning(message)
         else:
             self.logger.info(message)
 
-    def log_defacement_alert(self, watch_uuid: str, url: str, reasons: list,
-                           severity: str = "medium"):
+    def log_defacement_alert(
+        self, watch_uuid: str, url: str, reasons: list, severity: str = "medium"
+    ):
         """
         Log defacement alerts with structured data.
 
@@ -146,16 +151,18 @@ class DefectionDetectionLogger:
             severity: Alert severity level
         """
         alert_data = {
-            'timestamp': datetime.now().isoformat(),
-            'type': 'defacement_alert',
-            'watch_uuid': watch_uuid,
-            'url': url,
-            'reasons': reasons,
-            'severity': severity
+            "timestamp": datetime.now().isoformat(),
+            "type": "defacement_alert",
+            "watch_uuid": watch_uuid,
+            "url": url,
+            "reasons": reasons,
+            "severity": severity,
         }
 
         # Log to main logger
-        self.logger.critical(f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}")
+        self.logger.critical(
+            f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}"
+        )
 
         # Log structured alert
         alert_logger = std_logging.getLogger("defection_detection.alerts")
@@ -176,7 +183,9 @@ class DefectionDetectionLogger:
         new_level = getattr(std_logging, level.upper(), std_logging.INFO)
         self.logger.setLevel(new_level)
         for handler in self.logger.handlers:
-            if isinstance(handler, std_logging.StreamHandler) and not isinstance(handler, std_logging.FileHandler):
+            if isinstance(handler, std_logging.StreamHandler) and not isinstance(
+                handler, std_logging.FileHandler
+            ):
                 handler.setLevel(new_level)
 
 
@@ -186,10 +195,12 @@ class AlertFilter(std_logging.Filter):
     def filter(self, record):
         """Filter log records."""
         # Check if this is an alert message
-        return (hasattr(record, 'alert') or
-                'DEFACEMENT' in record.getMessage() or
-                'ALERT' in record.getMessage() or
-                record.levelno >= std_logging.ERROR)
+        return (
+            hasattr(record, "alert")
+            or "DEFACEMENT" in record.getMessage()
+            or "ALERT" in record.getMessage()
+            or record.levelno >= std_logging.ERROR
+        )
 
 
 class ColoredFormatter(std_logging.Formatter):
@@ -197,18 +208,18 @@ class ColoredFormatter(std_logging.Formatter):
 
     # ANSI color codes
     COLORS = {
-        'DEBUG': '\033[36m',    # Cyan
-        'INFO': '\033[32m',     # Green
-        'WARNING': '\033[33m',  # Yellow
-        'ERROR': '\033[31m',    # Red
-        'CRITICAL': '\033[35m', # Magenta
-        'RESET': '\033[0m'      # Reset
+        "DEBUG": "\033[36m",  # Cyan
+        "INFO": "\033[32m",  # Green
+        "WARNING": "\033[33m",  # Yellow
+        "ERROR": "\033[31m",  # Red
+        "CRITICAL": "\033[35m",  # Magenta
+        "RESET": "\033[0m",  # Reset
     }
 
     def format(self, record):
         """Format the log record with colors."""
-        if hasattr(record, 'levelname'):
-            color = self.COLORS.get(record.levelname, self.COLORS['RESET'])
+        if hasattr(record, "levelname"):
+            color = self.COLORS.get(record.levelname, self.COLORS["RESET"])
             record.levelname = f"{color}{record.levelname}{self.COLORS['RESET']}"
 
         return super().format(record)
@@ -220,26 +231,44 @@ class JsonFormatter(std_logging.Formatter):
     def format(self, record):
         """Format the log record as JSON."""
         log_entry = {
-            'timestamp': datetime.fromtimestamp(record.created).isoformat(),
-            'level': record.levelname,
-            'logger': record.name,
-            'message': record.getMessage(),
-            'module': record.module,
-            'function': record.funcName,
-            'line': record.lineno
+            "timestamp": datetime.fromtimestamp(record.created).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+            "module": record.module,
+            "function": record.funcName,
+            "line": record.lineno,
         }
 
         # Add exception info if present
         if record.exc_info:
-            log_entry['exception'] = self.formatException(record.exc_info)
+            log_entry["exception"] = self.formatException(record.exc_info)
 
         # Add extra fields
         for key, value in record.__dict__.items():
-            if key not in ['name', 'msg', 'args', 'levelname', 'levelno',
-                          'pathname', 'filename', 'module', 'lineno',
-                          'funcName', 'created', 'msecs', 'relativeCreated',
-                          'thread', 'threadName', 'processName', 'process',
-                          'getMessage', 'exc_info', 'exc_text', 'stack_info']:
+            if key not in [
+                "name",
+                "msg",
+                "args",
+                "levelname",
+                "levelno",
+                "pathname",
+                "filename",
+                "module",
+                "lineno",
+                "funcName",
+                "created",
+                "msecs",
+                "relativeCreated",
+                "thread",
+                "threadName",
+                "processName",
+                "process",
+                "getMessage",
+                "exc_info",
+                "exc_text",
+                "stack_info",
+            ]:
                 log_entry[key] = value
 
         return json.dumps(log_entry, default=str)
@@ -263,7 +292,9 @@ def get_logger(name: str) -> std_logging.Logger:
     config = get_config()
 
     if _global_logger is None:
-        _global_logger = DefectionDetectionLogger(name, config.LOG_LEVEL, config.LOG_DIR)
+        _global_logger = DefectionDetectionLogger(
+            name, config.LOG_LEVEL, config.LOG_DIR
+        )
 
     return _global_logger.get_logger()
 
@@ -279,10 +310,8 @@ def setup_logging(log_level: str, log_dir: str):
     # Set up root logger
     std_logging.basicConfig(
         level=getattr(std_logging, log_level.upper(), log_level),
-        format='%(asctime)s - %(name)s - %(filename)s:%(lineno)d  - %(levelname)s - %(message)s',
-        handlers=[
-            std_logging.StreamHandler(sys.stdout)
-        ]
+        format="%(asctime)s - %(name)s - %(filename)s:%(lineno)d  - %(levelname)s - %(message)s",
+        handlers=[std_logging.StreamHandler(sys.stdout)],
     )
 
     # Create our main logger
@@ -290,7 +319,9 @@ def setup_logging(log_level: str, log_dir: str):
     _global_logger = DefectionDetectionLogger("defection_detection", log_level, log_dir)
 
 
-def log_defacement_alert(watch_uuid: str, url: str, reasons: list, severity: str = "medium"):
+def log_defacement_alert(
+    watch_uuid: str, url: str, reasons: list, severity: str = "medium"
+):
     """
     Convenience function to log defacement alerts.
 
@@ -308,8 +339,9 @@ def log_defacement_alert(watch_uuid: str, url: str, reasons: list, severity: str
         logger.critical(f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}")
 
 
-def log_watch_event(watch_uuid: str, url: str, event_type: str,
-                   details: Optional[Dict[str, Any]] = None):
+def log_watch_event(
+    watch_uuid: str, url: str, event_type: str, details: Optional[Dict[str, Any]] = None
+):
     """
     Convenience function to log watch events.
 
