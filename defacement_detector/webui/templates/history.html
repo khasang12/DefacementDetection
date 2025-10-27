@@ -60,10 +60,11 @@
                     </td>
                     <td>
                         {% if not loop.last %}
-                            {% set next_snapshot = history[loop.index0 - 1] %}
-                            <a href="{{ url_for('compare_snapshots', watch_uuid=watch_uuid, old_timestamp=snapshot.timestamp, new_timestamp=next_snapshot.timestamp) }}"
+                            {% set next_snapshot = history[loop.index0 + 1] %}
+                            <a href="{{ url_for('compare_snapshots', watch_uuid=watch_uuid, old_timestamp=next_snapshot.timestamp, new_timestamp=snapshot.timestamp) }}"
                                class="btn btn-sm btn-secondary">
-                                🔍 Compare with {{ next_snapshot.date.strftime('%H:%M') }}
+                                🔍 Compare with<br>
+                                <small>{{ next_snapshot.date.strftime('%Y-%m-%d %H:%M') }}</small>
                             </a>
                         {% endif %}
                     </td>
