@@ -193,12 +193,12 @@ def create_app(config: Config) -> Flask:
                 logger.error(f"Failed to fetch content for {watch['url']}")
                 datastore.update_watch_status(watch_uuid, "error")
                 return {"success": False, "error": "Failed to fetch content"}
-
+            
+            prev_snapshot_path = datastore.get_latest_snapshot_path(watch_uuid)
             snapshot_path = datastore.save_snapshot(
                 watch_uuid, html_content, screenshot_bytes
             )
 
-            prev_snapshot_path = datastore.get_latest_snapshot_path(watch_uuid)
             prev_content = None
 
             if prev_snapshot_path and prev_snapshot_path != snapshot_path:
