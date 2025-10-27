@@ -42,7 +42,7 @@ class DefectionDetectionWorker:
         self.datastore = datastore
         self.config = config
         self.fetcher = ContentFetcher(config)
-        self.diff_calculator = DiffCalculator(config)
+        self.diff_calculator = DiffCalculator()
         self.detector = DefacementDetector(config)
         self.alerter = Alerter(config)
         self.logger = get_logger("worker")

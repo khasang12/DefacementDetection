@@ -34,7 +34,7 @@ def create_app(config: Config) -> Flask:
     # Initialize components
     datastore = DataStore(config)
     fetcher = ContentFetcher(config)
-    diff_calculator = DiffCalculator(config)
+    diff_calculator = DiffCalculator()
     detector = DefacementDetector()
     alerter = Alerter(config)
     logger = get_logger("webui")
@@ -329,7 +329,6 @@ def create_app(config: Config) -> Flask:
         with open(new_file, "r", encoding="utf-8") as f:
             new_content = f.read()
 
-        # Generate diff
         diff_html = diff_calculator.get_diff(
             old_content,
             new_content,
@@ -337,7 +336,6 @@ def create_app(config: Config) -> Flask:
             f"Version {datetime.fromtimestamp(new_ts)}",
         )
 
-        # Calculate change summary
         change_summary = diff_calculator.get_change_summary(old_content, new_content)
 
         return render_template(

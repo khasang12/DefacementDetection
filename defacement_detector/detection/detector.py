@@ -9,7 +9,6 @@ import math
 import re
 from collections import Counter
 from typing import Tuple, Optional, List, Dict, Any
-from PIL import Image
 import io
 
 from logger import get_logger, log_defacement_alert
@@ -674,42 +673,7 @@ class DefacementDetector:
             layout_elements.extend([f"{tag}:{match}" for match in matches])
         
         return layout_elements
-        """
-        Perform more advanced image analysis for defacement detection.
-        """
-        reasons = []
         
-        # Analyze image dimensions - extremely small or large images might be suspicious
-        width, height = img.size
-        total_pixels = width * height
-        
-        if total_pixels < 100:  # Too small for normal content
-            reasons.append(f"Extremely small image: {width}x{height}")
-        
-        if total_pixels > 10000000:  # Too large (10MP)
-            reasons.append(f"Extremely large image: {width}x{height}")
-        
-        # Check for single color images (common in defacements)
-        # But only flag if it's a large area, not just small icons
-        if img.mode in ('RGB', 'RGBA'):
-            pixels = list(img.getdata())
-            if len(pixels) > 10000:  # Only check if image is significantly large (>100x100px)
-                # If all pixels are the same color
-                first_pixel = pixels[0]
-                is_single_color = all(pixel == first_pixel for pixel in pixels[:5000])  # Check up to first 5000 pixels
-                if is_single_color and len(set(pixels)) == 1:  # Actually all same color
-                    reasons.append("Image is solid color, potentially defacement")
-        
-        # Check aspect ratio - extremely wide or tall images might be suspicious
-        aspect_ratio = width / height if height > 0 else float('inf')
-        if aspect_ratio > 10 or aspect_ratio < 0.1:  # Very extreme aspect ratios
-            reasons.append(f"Extreme aspect ratio detected: {aspect_ratio:.2f}")
-        
-        # Check image format consistency
-        if img.format not in ['JPEG', 'PNG', 'GIF']:
-            reasons.append(f"Unusual image format: {img.format}")
-        
-        return reasons
 
     def analyze_change_severity(
         self, old_content: str, new_content: str
