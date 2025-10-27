@@ -5,7 +5,9 @@ This module implements security-focused detection heuristics to identify
 potential website defacement attempts through text and image analysis.
 """
 
+import math
 import re
+from collections import Counter
 from typing import Tuple, Optional, List, Dict, Any
 from PIL import Image
 import io
@@ -22,7 +24,7 @@ class DefacementDetector:
     - Keyword-based text detection
     - Pattern-based HTML/JavaScript analysis
     - Structural change detection
-    - Basic image analysis for suspicious content
+    - Advanced image analysis for suspicious content
     """
 
     def __init__(self, config: Optional[Config] = None):
@@ -52,47 +54,48 @@ class DefacementDetector:
         new_text_content: str,
         new_screenshot_bytes: bytes,
         old_text_content: Optional[str] = None,
+        watch_uuid: Optional[str] = None,
+        watch_url: Optional[str] = None,
     ) -> Tuple[bool, List[str]]:
         """
         Runs all detection heuristics.
         Returns: (is_defaced, detection_reasons)
         """
-        self.logger.info("Analyzing content for defacement...")
+        self.logger.info(f"Analyzing content for defacement - Watch: {watch_uuid or 'unknown'}")
         detection_reasons = []
 
-        # 1. Text-based detection
-        text_reasons = self.detect_text(new_text_content, old_text_content)
-        if text_reasons:
-            detection_reasons.extend(text_reasons)
-            self.logger.warning(f"Defacement keywords detected: {text_reasons}")
+        # Run all detection modules in sequence
+        detection_modules = [
+            ("Text Analysis", lambda: self.detect_text(new_text_content, old_text_content)),
+            ("Pattern Analysis", lambda: self.detect_patterns(new_text_content)),
+            ("Image Analysis", lambda: self.detect_image(new_screenshot_bytes)),
+        ]
 
-        # 2. Pattern-based detection
-        pattern_reasons = self.detect_patterns(new_text_content)
-        if pattern_reasons:
-            detection_reasons.extend(pattern_reasons)
-            self.logger.warning(f"Suspicious patterns detected: {pattern_reasons}")
-
-        # 3. Structural changes detection
+        # Only run structural changes if old content is available
         if old_text_content:
-            structure_reasons = self.detect_structural_changes(
-                old_text_content, new_text_content
+            detection_modules.append(
+                ("Structural Changes", lambda: self.detect_structural_changes(old_text_content, new_text_content))
             )
-            if structure_reasons:
-                detection_reasons.extend(structure_reasons)
-                self.logger.info(f"Structural changes detected: {structure_reasons}")
 
-        # 4. Image-based detection (basic)
-        image_reasons = self.detect_image(new_screenshot_bytes)
-        if image_reasons:
-            detection_reasons.extend(image_reasons)
-            self.logger.warning(f"Suspicious image content detected: {image_reasons}")
+        # Execute each detection module
+        for module_name, detection_func in detection_modules:
+            try:
+                module_reasons = detection_func()
+                if module_reasons:
+                    detection_reasons.extend(module_reasons)
+                    self.logger.info(f"{module_name} detected: {module_reasons}")
+            except Exception as e:
+                self.logger.error(f"Error in {module_name} detection: {e}")
 
         is_defaced = len(detection_reasons) > 0
 
         if is_defaced:
-            self.logger.critical(f"DEFACEMENT DETECTED - Reasons: {detection_reasons}")
+            self.logger.critical(f"DEFACEMENT DETECTED - Watch: {watch_uuid or 'unknown'} - Reasons: {detection_reasons}")
+            # Log to alert system
+            if watch_uuid and watch_url:
+                log_defacement_alert(watch_uuid, watch_url, detection_reasons, "medium")
         else:
-            self.logger.info("No defacement detected")
+            self.logger.info(f"No defacement detected - Watch: {watch_uuid or 'unknown'}")
 
         return is_defaced, detection_reasons
 
@@ -120,6 +123,79 @@ class DefacementDetector:
             if phrase in text_lower:
                 reasons.append(f"Defacement phrase found: '{phrase}'")
 
+        # Additional text analysis
+        text_analysis_reasons = self._advanced_text_analysis(text_content)
+        reasons.extend(text_analysis_reasons)
+
+        return reasons
+
+    def _advanced_text_analysis(self, text_content: str) -> List[str]:
+        """Perform advanced text analysis for defacement detection."""
+        reasons = []
+
+        # Check for excessive special characters (common in defacements)
+        special_char_ratio = self._calculate_special_character_ratio(text_content)
+        if special_char_ratio > 0.3:  # More than 30% special characters
+            reasons.append(f"High special character ratio: {special_char_ratio:.1%}")
+
+        # Check for suspicious character patterns
+        suspicious_patterns = self._find_suspicious_character_patterns(text_content)
+        reasons.extend(suspicious_patterns)
+
+        # Check for excessive repetition
+        repetition_reasons = self._check_text_repetition(text_content)
+        reasons.extend(repetition_reasons)
+
+        return reasons
+
+    def _calculate_special_character_ratio(self, text: str) -> float:
+        """Calculate ratio of special characters to total characters."""
+        import string
+        text_chars = len(text)
+        if text_chars == 0:
+            return 0.0
+
+        special_chars = sum(1 for char in text if char in string.punctuation + " ")
+        return special_chars / text_chars
+
+    def _find_suspicious_character_patterns(self, text: str) -> List[str]:
+        """Find suspicious character patterns."""
+        reasons = []
+
+        # Check for long sequences of repeated characters
+        repeated_char_pattern = r'(.)\1{10,}'  # 10+ repeated characters
+        if re.search(repeated_char_pattern, text):
+            match = re.search(repeated_char_pattern, text)
+            reasons.append(f"Suspicious character repetition: {match.group()}")
+
+        # Check for base64-like patterns
+        base64_like_pattern = r'[A-Za-z0-9+/]{20,}={0,2}'
+        matches = re.findall(base64_like_pattern, text)
+        if matches:
+            reasons.append(f"Potential base64-like content found: {len(matches)} matches")
+
+        return reasons
+
+    def _check_text_repetition(self, text: str) -> List[str]:
+        """Check for text repetition that might indicate defacement."""
+        reasons = []
+
+        # Find repeated phrases or sentences
+        sentences = re.split(r'[.!?]+', text)
+        sentence_counts = Counter([s.strip() for s in sentences if s.strip()])
+        
+        repeated_sentences = [sentence for sentence, count in sentence_counts.items() if count > 3]
+        if repeated_sentences:
+            reasons.append(f"Repeated sentences detected: {len(repeated_sentences)} patterns")
+
+        # Check for repeated word patterns (more than 5 occurrences might be suspicious)
+        words = [w.lower() for w in re.findall(r'\b\w+\b', text)]
+        word_counts = Counter(words)
+        
+        repeated_words = [word for word, count in word_counts.items() if count > 10 and len(word) > 3]
+        if repeated_words:
+            reasons.append(f"Suspicious word repetition: {', '.join(repeated_words[:5])}")
+
         return reasons
 
     def detect_patterns(self, text_content: str) -> List[str]:
@@ -145,6 +221,17 @@ class DefacementDetector:
         reasons.extend(redirect_reasons)
 
         return reasons
+
+    def _normalize_content(self, text_content: str) -> str:
+        """
+        Normalize content for more consistent analysis.
+        Removes extra whitespace and normalizes encoding issues.
+        """
+        # Remove extra whitespace
+        normalized = re.sub(r'\s+', ' ', text_content)
+        # Remove comments (may reveal hidden content)
+        normalized = re.sub(r'<!--.*?-->', '', normalized, flags=re.DOTALL)
+        return normalized.strip()
 
     def detect_obfuscated_javascript(self, text_content: str) -> List[str]:
         """
@@ -333,9 +420,6 @@ class DefacementDetector:
         """
         Calculates Shannon entropy of a string.
         """
-        import math
-        from collections import Counter
-
         if not string:
             return 0.0
 
@@ -355,14 +439,9 @@ class DefacementDetector:
         """Detects significant structural changes in HTML."""
         reasons = []
 
-        # Count tags
-        def count_tags(content):
-            import re
-
-            return len(re.findall(r"<[^>]+>", content))
-
-        old_tag_count = count_tags(old_content)
-        new_tag_count = count_tags(new_content)
+        # Count HTML tags for basic structural analysis
+        old_tag_count = self._count_html_tags(old_content)
+        new_tag_count = self._count_html_tags(new_content)
 
         # Significant reduction in HTML tags might indicate defacement
         if old_tag_count > 0:
@@ -372,7 +451,6 @@ class DefacementDetector:
 
         # Check for removal of common elements
         removed_elements = []
-
         for element in self.common_html_elements:
             if element in old_content and element not in new_content:
                 removed_elements.append(element)
@@ -380,23 +458,96 @@ class DefacementDetector:
         if removed_elements:
             reasons.append(f"Common elements removed: {', '.join(removed_elements)}")
 
+        # Analyze structural similarity using tags distribution
+        structural_changes = self._analyze_structural_similarity(old_content, new_content)
+        reasons.extend(structural_changes)
+
         return reasons
+
+    def _count_html_tags(self, content: str) -> int:
+        """Count HTML tags in content."""
+        return len(re.findall(r"<[^>]+>", content))
+
+    def _analyze_structural_similarity(self, old_content: str, new_content: str) -> List[str]:
+        """Analyze structural similarity between two HTML contents."""
+        reasons = []
+
+        # Analyze distribution of tag types
+        old_tag_distribution = self._get_tag_distribution(old_content)
+        new_tag_distribution = self._get_tag_distribution(new_content)
+
+        # Calculate structural differences
+        if old_tag_distribution and new_tag_distribution:
+            similarity_score = self._calculate_tag_distribution_similarity(
+                old_tag_distribution, new_tag_distribution
+            )
+            
+            if similarity_score < self.config.HTML_STRUCTURE_REDUCTION_THRESHOLD:
+                reasons.append(f"Structural layout change detected: {similarity_score:.1%} similarity")
+
+        # Check for complete layout change
+        old_layout_elements = self._extract_layout_elements(old_content)
+        new_layout_elements = self._extract_layout_elements(new_content)
+        
+        if old_layout_elements and new_layout_elements:
+            layout_similarity = len(set(old_layout_elements) & set(new_layout_elements)) / len(set(old_layout_elements))
+            
+            if layout_similarity < self.config.HTML_STRUCTURE_REDUCTION_THRESHOLD:
+                reasons.append(f"Significant layout element change: {layout_similarity:.1%} similarity")
+
+        return reasons
+
+    def _get_tag_distribution(self, content: str) -> Dict[str, int]:
+        """Extract distribution of HTML tags."""
+        tags = re.findall(r"<(\w+)", content.lower())
+        return Counter(tags)
+
+    def _calculate_tag_distribution_similarity(self, dist1: Dict[str, int], dist2: Dict[str, int]) -> float:
+        """Calculate similarity between two tag distributions."""
+        all_tags = set(dist1.keys()) | set(dist2.keys())
+        if not all_tags:
+            return 1.0
+
+        total_diff = 0
+        total_tags = sum(dist1.values()) + sum(dist2.values())
+        
+        for tag in all_tags:
+            count1 = dist1.get(tag, 0)
+            count2 = dist2.get(tag, 0)
+            total_diff += abs(count1 - count2)
+        
+        return 1.0 - (total_diff / total_tags if total_tags > 0 else 0)
+
+    def _extract_layout_elements(self, content: str) -> List[str]:
+        """Extract layout-related HTML elements."""
+        layout_tags = [
+            'div', 'section', 'header', 'footer', 'nav', 'main', 'aside', 
+            'article', 'table', 'tr', 'td', 'th', 'ul', 'ol', 'li'
+        ]
+        layout_elements = []
+        
+        for tag in layout_tags:
+            matches = re.findall(rf"<{tag}[^>]*>", content.lower())
+            layout_elements.extend([f"{tag}:{match}" for match in matches])
+        
+        return layout_elements
 
     def detect_image(self, image_bytes: bytes) -> List[str]:
         """
-        Basic image analysis for suspicious content.
+        Advanced image analysis for suspicious content.
         """
         reasons = []
 
         try:
             # Open the image
             img = Image.open(io.BytesIO(image_bytes))
-
-            # Check if image is extremely dark (common in defacements)
+            
+            # Convert to grayscale for brightness analysis
             img_gray = img.convert("L")
             pixels = list(img_gray.getdata())
             avg_brightness = sum(pixels) / len(pixels)
 
+            # Check if image is extremely dark (common in defacements)
             if avg_brightness < self.config.DARK_IMAGE_THRESHOLD:
                 reasons.append(
                     f"Very dark image detected (avg brightness: {avg_brightness:.1f})"
@@ -408,17 +559,64 @@ class DefacementDetector:
                     f"Very bright image detected (avg brightness: {avg_brightness:.1f})"
                 )
 
-            # Check for very uniform color (might indicate simple defacement)
-            unique_colors = len(set(pixels))
+            # Calculate total pixels
             total_pixels = len(pixels)
-            color_diversity = unique_colors / total_pixels
+            
+            # Check for very uniform color (might indicate simple defacement)
+            # Only flag if we have a reasonably large and diverse image
+            if total_pixels > 10000:  # Only check if image is quite large
+                unique_colors = len(set(pixels))
+                color_diversity = unique_colors / total_pixels
 
-            if color_diversity < self.config.COLOR_DIVERSITY_THRESHOLD:
-                reasons.append(f"Low color diversity detected: {color_diversity:.2%}")
+                # Use a more conservative threshold for diversity
+                if color_diversity < 0.001:  # Very low diversity threshold
+                    reasons.append(f"Low color diversity detected: {color_diversity:.2%}")
+
+            # Additional image analysis
+            image_analysis_reasons = self._advanced_image_analysis(img)
+            reasons.extend(image_analysis_reasons)
 
         except Exception as e:
             self.logger.error(f"Image analysis failed: {e}")
 
+        return reasons
+
+    def _advanced_image_analysis(self, img: Image.Image) -> List[str]:
+        """
+        Perform more advanced image analysis for defacement detection.
+        """
+        reasons = []
+        
+        # Analyze image dimensions - extremely small or large images might be suspicious
+        width, height = img.size
+        total_pixels = width * height
+        
+        if total_pixels < 100:  # Too small for normal content
+            reasons.append(f"Extremely small image: {width}x{height}")
+        
+        if total_pixels > 10000000:  # Too large (10MP)
+            reasons.append(f"Extremely large image: {width}x{height}")
+        
+        # Check for single color images (common in defacements)
+        # But only flag if it's a large area, not just small icons
+        if img.mode in ('RGB', 'RGBA'):
+            pixels = list(img.getdata())
+            if len(pixels) > 10000:  # Only check if image is significantly large (>100x100px)
+                # If all pixels are the same color
+                first_pixel = pixels[0]
+                is_single_color = all(pixel == first_pixel for pixel in pixels[:5000])  # Check up to first 5000 pixels
+                if is_single_color and len(set(pixels)) == 1:  # Actually all same color
+                    reasons.append("Image is solid color, potentially defacement")
+        
+        # Check aspect ratio - extremely wide or tall images might be suspicious
+        aspect_ratio = width / height if height > 0 else float('inf')
+        if aspect_ratio > 10 or aspect_ratio < 0.1:  # Very extreme aspect ratios
+            reasons.append(f"Extreme aspect ratio detected: {aspect_ratio:.2f}")
+        
+        # Check image format consistency
+        if img.format not in ['JPEG', 'PNG', 'GIF']:
+            reasons.append(f"Unusual image format: {img.format}")
+        
         return reasons
 
     def analyze_change_severity(
