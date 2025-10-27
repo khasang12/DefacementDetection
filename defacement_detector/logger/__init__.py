@@ -1,10 +1,22 @@
 """
 Logging module for the Defection Detection System.
 Provides centralized logging configuration with file and console output.
+
+Usage:
+    # Preferred way to get a logger (prevents duplicates)
+    from logger import get_defection_logger
+    logger_obj = get_defection_logger("my_logger")
+    
+    # Or use the convenience functions
+    from logger import get_logger, log_defacement_alert, log_watch_event
+    logger = get_logger("my_logger")
+    log_defacement_alert(uuid, url, reasons)
+    
+    # Avoid direct instantiation of DefectionDetectionLogger to prevent duplicates
 """
 
 import logging as std_logging
-
+import logging.handlers
 import sys
 from datetime import datetime
 from typing import Optional, Dict, Any
@@ -31,7 +43,14 @@ class DefectionDetectionLogger:
         self.logger.setLevel(self.log_level)
         self.log_dir = log_dir
 
-        if not self.logger.handlers:
+        # More robust check to prevent duplicate handlers
+        # Check if we already have our specific handlers by looking for our marker
+        has_our_handlers = any(
+            hasattr(handler, '_defection_detection_marker') 
+            for handler in self.logger.handlers
+        )
+        
+        if not has_our_handlers:
             self._setup_handlers()
 
     def _setup_handlers(self):
@@ -87,6 +106,10 @@ class DefectionDetectionLogger:
         self.logger.addHandler(file_handler)
         self.logger.addHandler(error_handler)
         self.logger.addHandler(alert_handler)
+
+        # Mark our handlers with a unique identifier to prevent duplicates
+        for handler in [console_handler, file_handler, error_handler, alert_handler]:
+            handler._defection_detection_marker = True
 
     def _get_console_formatter(self) -> std_logging.Formatter:
         """Get console formatter with colors."""
@@ -273,30 +296,25 @@ class JsonFormatter(std_logging.Formatter):
 
         return json.dumps(log_entry, default=str)
 
+_global_loggers = {}
 
-# Global logger instance
-_global_logger = None
-
-
-def get_logger(name: str) -> std_logging.Logger:
-    """
-    Get a logger instance.
-
-    Args:
-        name: Logger name
-
-    Returns:
-        Configured logger instance
-    """
-    global _global_logger
+def get_detection_logger(name: str = "defection_detection") -> DefectionDetectionLogger:
+    global _global_loggers
     config = get_config()
 
-    if _global_logger is None:
-        _global_logger = DefectionDetectionLogger(
+    if name not in _global_loggers:
+        _global_loggers[name] = DefectionDetectionLogger(
             name, config.LOG_LEVEL, config.LOG_DIR
         )
 
-    return _global_logger.get_logger()
+    return _global_loggers[name]
+
+def _get_logger_obj(name: str = "defection_detection") -> DefectionDetectionLogger:
+    """Legacy function - use get_defection_logger instead."""
+    return get_detection_logger(name)
+
+def get_logger(name: str) -> std_logging.Logger:
+    return _get_logger_obj(name).get_logger()
 
 
 def setup_logging(log_level: str, log_dir: str):
@@ -309,55 +327,26 @@ def setup_logging(log_level: str, log_dir: str):
     """
     # Set up root logger
     std_logging.basicConfig(
-        level=getattr(std_logging, log_level.upper(), log_level),
+        level=getattr(std_logging, log_level.upper(), std_logging.INFO),
         format="%(asctime)s - %(name)s - %(filename)s:%(lineno)d  - %(levelname)s - %(message)s",
         handlers=[std_logging.StreamHandler(sys.stdout)],
     )
 
-    # Create our main logger
-    global _global_logger
-    _global_logger = DefectionDetectionLogger("defection_detection", log_level, log_dir)
+    # Use the global cache to create the main logger
+    global _global_loggers
+    _global_loggers["defection_detection"] = DefectionDetectionLogger(
+        "defection_detection", log_level, log_dir
+    )
 
 
 def log_defacement_alert(
     watch_uuid: str, url: str, reasons: list, severity: str = "medium"
 ):
-    """
-    Convenience function to log defacement alerts.
-
-    Args:
-        watch_uuid: Unique identifier for the watch
-        url: URL that was defaced
-        reasons: List of detection reasons
-        severity: Alert severity level
-    """
-    if _global_logger:
-        _global_logger.log_defacement_alert(watch_uuid, url, reasons, severity)
-    else:
-        # Fallback to basic logging
-        logger = get_logger()
-        logger.critical(f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}")
-
+    logger_obj = _get_logger_obj("defection_detection")
+    logger_obj.log_defacement_alert(watch_uuid, url, reasons, severity)
 
 def log_watch_event(
     watch_uuid: str, url: str, event_type: str, details: Optional[Dict[str, Any]] = None
 ):
-    """
-    Convenience function to log watch events.
-
-    Args:
-        watch_uuid: Unique identifier for the watch
-        url: URL being watched
-        event_type: Type of event
-        details: Additional event details
-    """
-    if _global_logger:
-        _global_logger.log_watch_event(watch_uuid, url, event_type, details)
-    else:
-        # Fallback to basic logging
-        logger = get_logger()
-        message = f"[{event_type}] Watch {watch_uuid} - {url}"
-        if details:
-            details_str = ", ".join(f"{k}: {v}" for k, v in details.items())
-            message += f" - {details_str}"
-        logger.info(message)
+    logger_obj = _get_logger_obj("defection_detection")
+    logger_obj.log_watch_event(watch_uuid, url, event_type, details)
