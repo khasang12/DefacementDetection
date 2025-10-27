@@ -61,6 +61,12 @@ class Config:
     VIEWPORT_WIDTH: int = int(os.getenv("VIEWPORT_WIDTH", "1920"))
     VIEWPORT_HEIGHT: int = int(os.getenv("VIEWPORT_HEIGHT", "1080"))
 
+    # Crawler configuration
+    CRAWLER_MAX_PAGES: int = int(os.getenv("CRAWLER_MAX_PAGES", "1000"))
+    CRAWLER_USER_AGENT: str = os.getenv(
+        "CRAWLER_USER_AGENT", "DefacementDetectionCrawler/1.0"
+    )
+
     @property
     def CHROME_OPTIONS(self) -> List[str]:
         """Chrome browser options for Selenium."""
@@ -336,30 +342,30 @@ class Config:
         r"location\.href\s*=",
         r"window\.location\s*=",
         # Vietnamese gambling patterns
-        r'game[-_\s]*bài',  # Matches game-bài, game bài, game_bài
-        r'cược[-_\s]*trực[-_\s]*tuyến',
-        r'nhà[-_\s]*cái[-_\s]*uy[-_\s]*tín',
-        r'casino[-_\s]*trực[-_\s]*tuyến',
-        r'live[-_\s]*casino',
-        r'xì[-_\s]*dách',  # Matches xì dách, xì_dách, xì-dách
-        r'xì[-_\s]*dzach',
-        r'tài[-_\s]*xỉu',
-        r'xóc[-_\s]*đĩa',
-        r'nổ[-_\s]*hũ',
-        r'quay[-_\s]*hũ',
-        r'lô[-_\s]*đề',
-        r'vietlott|mega[-_\s]*6/45|max[-_\s]*4d|power[-_\s]*6/55',
+        r"game[-_\s]*bài",  # Matches game-bài, game bài, game_bài
+        r"cược[-_\s]*trực[-_\s]*tuyến",
+        r"nhà[-_\s]*cái[-_\s]*uy[-_\s]*tín",
+        r"casino[-_\s]*trực[-_\s]*tuyến",
+        r"live[-_\s]*casino",
+        r"xì[-_\s]*dách",  # Matches xì dách, xì_dách, xì-dách
+        r"xì[-_\s]*dzach",
+        r"tài[-_\s]*xỉu",
+        r"xóc[-_\s]*đĩa",
+        r"nổ[-_\s]*hũ",
+        r"quay[-_\s]*hũ",
+        r"lô[-_\s]*đề",
+        r"vietlott|mega[-_\s]*6/45|max[-_\s]*4d|power[-_\s]*6/55",
         # Vietnamese adult content patterns
-        r'gái[-_\s]*gọi',
-        r'trai[-_\s]*bao',
-        r'massage[-_\s]*dục',
-        r'18\+[-_\s]*content',
-        r'sex[-_\s]*chat',
-        r'web[-_\s]*phết',
-        r'gái[-_\s]*xinh[-_\s]*online',
+        r"gái[-_\s]*gọi",
+        r"trai[-_\s]*bao",
+        r"massage[-_\s]*dục",
+        r"18\+[-_\s]*content",
+        r"sex[-_\s]*chat",
+        r"web[-_\s]*phết",
+        r"gái[-_\s]*xinh[-_\s]*online",
         # Image patterns for adult content
-        r'<img[^>]*src[^>]*(?:nude|porn|sex|adult|boobs|ass|pussy|cock)[^>]*>',
-        r'<a[^>]*href[^>]*(?:porn|sex|adult|casino|bet|gambling)[^>]*>',
+        r"<img[^>]*src[^>]*(?:nude|porn|sex|adult|boobs|ass|pussy|cock)[^>]*>",
+        r"<a[^>]*href[^>]*(?:porn|sex|adult|casino|bet|gambling)[^>]*>",
     ]
 
     # Email alert configuration
