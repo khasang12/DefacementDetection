@@ -10,6 +10,7 @@ from engine import AnalysisEngine
 from alerter import Alerter
 from logger import logger
 
+from log_monitor import start_log_monitor
 
 def parse_monitor_urls(urls_str: str):
     """Parse monitor URLs from environment variable.
@@ -156,6 +157,15 @@ def main():
             check_interval = args.interval
             logger.info(f"Starting monitoring with {check_interval} second interval")
             logger.info("Press Ctrl+C to stop monitoring")
+            
+            # run log-based methods to check (access.log and access_with_body.log at the same time)
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            access_log = os.path.join(script_dir, "logs", "access.log")
+            post_log = os.path.join(script_dir, "logs", "access_with_body.log")
+            # start_log_monitor will alert but won't break the interval
+            start_log_monitor(access_log_path=access_log, post_log_path=post_log,
+                              poll_interval=max(0.1, check_interval if check_interval < 1 else 0.5),
+                              debug=False)
 
             try:
                 while True:
