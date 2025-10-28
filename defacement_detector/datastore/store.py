@@ -22,11 +22,9 @@ class DataStore:
         self.config = config
         self.logger = get_logger("datastore")
 
-        # Initialize paths from configuration
         self.watch_file = config.WATCH_FILE
         self.history_path = config.HISTORY_PATH
 
-        # Ensure directories exist
         os.makedirs(self.history_path, exist_ok=True)
         if not os.path.exists(self.watch_file):
             with open(self.watch_file, "w") as f:
@@ -34,7 +32,6 @@ class DataStore:
 
     def get_all_watches(self) -> Dict[str, Any]:
         """Fetches all watch configurations from watches.json."""
-        self.logger.debug("Loading watches from JSON configuration")
         try:
             with open(self.watch_file, "r") as f:
                 watches = json.load(f)
@@ -67,13 +64,13 @@ class DataStore:
         watches[watch_uuid] = {
             "url": url,
             "interval": interval_seconds,
-            "fetch_method": fetch_method,  # 'playwright' or 'selenium'
+            "fetch_method": fetch_method,
             "last_checked": 0,
             "status": self.config.STATUSES["NEW"],
             "is_defaced": False,
-            "watch_type": watch_type,  # 'url' or 'site'
-            "parent_uuid": parent_uuid,  # Links a child URL watch to its parent site watch
-            "default_child_interval": default_child_interval_seconds,  # Set on the "Site Watch," defines the interval for all child watches it creates
+            "watch_type": watch_type,
+            "parent_uuid": parent_uuid, 
+            "default_child_interval": default_child_interval_seconds,
         }
         self._save_watches(watches)
         os.makedirs(os.path.join(self.history_path, watch_uuid), exist_ok=True)

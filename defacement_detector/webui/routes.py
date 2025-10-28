@@ -39,7 +39,7 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     alerter = Alerter(config)
     logger = get_logger("webui")
     history_path = config.HISTORY_PATH
-    
+
     # Store the crawl queue in the app for use in routes
     app.crawl_queue = crawl_queue
 
@@ -47,23 +47,25 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     def index():
         """Main dashboard page."""
         watches = datastore.get_all_watches()
-        
+
         # Create a counter for child watches to count pages for each site watch
-        child_counts = collections.Counter(w['parent_uuid'] for w in watches.values() if w.get('parent_uuid'))
-        
+        child_counts = collections.Counter(
+            w["parent_uuid"] for w in watches.values() if w.get("parent_uuid")
+        )
+
         # Filter to only show top-level watches (those without a parent)
         display_watches = {}
         for uuid, watch in watches.items():
             # Skip children, they are shown in details page
-            if watch.get('parent_uuid'):
+            if watch.get("parent_uuid"):
                 continue
-            
+
             # For site watches, add the child count
-            if watch.get('watch_type') == 'site':
-                watch['child_count'] = child_counts.get(uuid, 0)
-            
+            if watch.get("watch_type") == "site":
+                watch["child_count"] = child_counts.get(uuid, 0)
+
             display_watches[uuid] = watch
-            
+
         return render_template("index.html", watches=display_watches)
 
     @app.route("/add_watch", methods=["GET", "POST"])
@@ -72,11 +74,11 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
         if request.method == "POST":
             url = request.form.get("url", "").strip()
             fetch_method = request.form.get("fetch_method", "playwright")
-            
+
             # Check if this is a site watch
             is_site_watch = request.form.get("monitor_entire_site") == "on"
             watch_type = "site" if is_site_watch else "url"
-            
+
             if is_site_watch:
                 # For site watches, use crawl interval and set child interval
                 interval = int(request.form.get("crawl_interval", "86400"))
@@ -99,14 +101,16 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
 
             # Add the watch with the appropriate parameters
             watch_uuid = datastore.add_watch(
-                url, 
-                interval, 
-                fetch_method, 
+                url,
+                interval,
+                fetch_method,
                 watch_type=watch_type,
                 parent_uuid=None,
-                default_child_interval_seconds=child_interval
+                default_child_interval_seconds=child_interval,
             )
-            flash(f"Added {'site' if is_site_watch else 'URL'} watch for {url}", "success")
+            flash(
+                f"Added {'site' if is_site_watch else 'URL'} watch for {url}", "success"
+            )
             return redirect(url_for("index"))
 
         return render_template("add_watch.html")
@@ -163,13 +167,14 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
             flash("Watch not found", "error")
             return redirect(url_for("index"))
 
+        parent_uuid = watch.get("parent_uuid", None)
+
         try:
             timestamp_int = int(timestamp)
         except ValueError:
             flash("Invalid timestamp", "error")
             return redirect(url_for("history", watch_uuid=watch_uuid))
 
-        # Get snapshot path
         watch_dir = os.path.join("datastore", "data", "history", watch_uuid)
         html_file = os.path.join(watch_dir, f"{timestamp_int}_content.html")
 
@@ -181,7 +186,12 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
             content = f.read()
 
         return render_template(
-            "snapshot.html", watch=watch, watch_uuid=watch_uuid, timestamp=timestamp_int, content=content
+            "snapshot.html",
+            watch=watch,
+            watch_uuid=watch_uuid,
+            timestamp=timestamp_int,
+            content=content,
+            parent_uuid=parent_uuid,
         )
 
     @app.route("/api/test_fetch", methods=["POST"])
@@ -234,7 +244,7 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
                 logger.error(f"Failed to fetch content for {watch['url']}")
                 datastore.update_watch_status(watch_uuid, "error")
                 return {"success": False, "error": "Failed to fetch content"}
-            
+
             prev_snapshot_path = datastore.get_latest_snapshot_path(watch_uuid)
             snapshot_path = datastore.save_snapshot(
                 watch_uuid, html_content, screenshot_bytes
@@ -293,8 +303,22 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
                             "status": "changed",
                         }
             else:
-                # First time checking this URL
                 datastore.update_watch_status(watch_uuid, "normal")
+                is_defaced, reasons = detector.detect(
+                    html_content, screenshot_bytes, prev_content
+                )
+                if is_defaced:
+                    alerter.send_alert(watch_uuid, watch["url"], reasons)
+                    datastore.update_watch_status(watch_uuid, "defaced", True)
+                    logger.critical(
+                        f"DEFACEMENT DETECTED for {watch['url']} - Reasons: {reasons}"
+                    )
+                    return {
+                        "success": True,
+                        "message": "Defacement detected!",
+                        "status": "defaced",
+                        "reasons": reasons,
+                    }
                 logger.info(f"Baseline established for {watch['url']}")
                 return {
                     "success": True,
@@ -318,14 +342,16 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
             watch = datastore.get_watch(watch_uuid)
             if not watch:
                 return jsonify({"success": False, "error": "Watch not found"})
-            
+
             # Handle site vs URL watches differently
-            if watch.get('watch_type') == 'site':
+            if watch.get("watch_type") == "site":
                 if app.crawl_queue:
                     app.crawl_queue.put(watch_uuid)
                     return jsonify({"success": True, "message": "Site crawl queued"})
                 else:
-                    return jsonify({"success": False, "error": "Crawl queue not available"})
+                    return jsonify(
+                        {"success": False, "error": "Crawl queue not available"}
+                    )
             else:
                 result = perform_immediate_check(watch_uuid)
                 return jsonify(result)
@@ -438,7 +464,7 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
     def site_details(site_watch_uuid: str):
         """Show details for a Site Watch and list its child URL watches."""
         parent_watch = datastore.get_watch(site_watch_uuid)
-        if not parent_watch or parent_watch.get('watch_type') != 'site':
+        if not parent_watch or parent_watch.get("watch_type") != "site":
             flash("Site watch not found", "error")
             return redirect(url_for("index"))
 
@@ -448,7 +474,7 @@ def create_app(config: Config, datastore: DataStore, crawl_queue=None) -> Flask:
             "site_details.html",
             parent_watch=parent_watch,
             child_watches=child_watches,
-            parent_watch_uuid=site_watch_uuid
+            parent_watch_uuid=site_watch_uuid,
         )
 
     return app

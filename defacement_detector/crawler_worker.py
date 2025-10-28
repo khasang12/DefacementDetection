@@ -1,22 +1,9 @@
-import os
-import time
-import threading
 import queue
-from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
-import json
 
-from flask import Flask
 
-from config import get_config
 from datastore.store import DataStore
-from fetching.fetcher import ContentFetcher
-from diffing.calculator import DiffCalculator
-from detection.detector import DefacementDetector
-from notification.alerter import Alerter
-from webui.routes import create_app
 from crawling import crawler
-from logger import setup_logging, get_logger, log_watch_event
+from logger import get_logger
 
 
 class CrawlerWorker:
@@ -67,7 +54,7 @@ class CrawlerWorker:
 
             # Crawl the site to discover internal URLs
             self.logger.info(f"Crawling site: {parent_watch['url']}")
-            discovered_urls = crawler.discover_links(parent_watch["url"], self.config)
+            discovered_urls = crawler.run_crawler_in_process(parent_watch["url"], self.config)
 
             if not discovered_urls:
                 self.logger.warning(
@@ -90,7 +77,6 @@ class CrawlerWorker:
                 f"Found {len(discovered_urls)} total URLs, {len(new_urls)} new URLs for site {parent_watch['url']}"
             )
 
-            # Add new URLs as watches with the parent's settings
             for new_url in new_urls:
                 try:
                     child_interval = parent_watch.get("default_child_interval", 3600)
@@ -98,7 +84,6 @@ class CrawlerWorker:
                         "fetch_method", self.config.DEFAULT_FETCH_METHOD
                     )
 
-                    # Add the new URL as a child watch
                     self.datastore.add_watch(
                         url=new_url,
                         interval_seconds=child_interval,

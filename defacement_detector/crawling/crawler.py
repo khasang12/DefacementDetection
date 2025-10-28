@@ -12,6 +12,9 @@ from scrapy.linkextractors import LinkExtractor
 from urllib.parse import urlparse
 import logging
 from typing import List
+import traceback
+import multiprocessing
+from multiprocessing import Queue
 
 
 class InternalLinkSpider(CrawlSpider):
@@ -40,27 +43,22 @@ class InternalLinkSpider(CrawlSpider):
             allowed_domain: The domain to restrict crawling to (to prevent external links)
             results_list: A list to store discovered URLs
         """
-        # Set the starting URL
         self.start_urls = [start_url]
 
-        # Set the allowed domain to restrict crawling to internal links only
         self.allowed_domains = [allowed_domain]
 
-        # Reference to the results list to store found URLs
         self.results_list = results_list
 
-        # Initialize parent class
         super().__init__(*args, **kwargs)
 
-        # Define the crawling rules - follow all internal links
         self.rules = (
             Rule(
                 LinkExtractor(
-                    allow_domains=self.allowed_domains,  # Only follow links within allowed domains
-                    unique=True,  # Only follow each URL once
+                    allow_domains=self.allowed_domains,
+                    unique=True,
                 ),
                 callback="parse_item",
-                follow=True,  # Follow discovered links to continue crawling
+                follow=True,
             ),
         )
 
@@ -77,12 +75,58 @@ class InternalLinkSpider(CrawlSpider):
         Args:
             response: The response object from the crawled page
         """
-        # Add the URL to results list if it's not already there
         if response.url not in self.results_list:
             self.results_list.append(response.url)
 
         # Log the visited URL for debugging
         self.logger.info(f"Visited: {response.url}")
+
+
+def _run_crawl(base_url: str, config, results_queue: Queue):
+    """
+    Internal target function to run the crawl in a separate process.
+
+    This function calls the original discover_links and puts the
+    results into the provided queue.
+    """
+    try:
+        results = discover_links(base_url, config)
+        results_queue.put(results)
+    except Exception as e:
+        logging.error(f"Error in crawler subprocess: {e}")
+        logging.error(traceback.format_exc())
+        results_queue.put([])
+
+
+def run_crawler_in_process(base_url: str, config) -> List[str]:
+    """
+    Runs the Scrapy crawler in a separate, isolated process.
+
+    This function should be called by your main application instead of
+    calling discover_links() directly. It prevents the
+    'ReactorNotRestartable' error when running multiple crawls.
+
+    Args:
+        base_url: The base URL to start crawling from
+        config: Configuration object (must be "pickleable")
+
+    Returns:
+        A list of unique URLs discovered during crawling.
+    """
+    ctx = multiprocessing.get_context("spawn")
+    results_queue = ctx.Queue()
+
+    process = ctx.Process(target=_run_crawl, args=(base_url, config, results_queue))
+
+    logging.info(f"Starting crawler process for: {base_url}")
+    process.start()
+
+    results = results_queue.get()
+
+    process.join()
+    logging.info(f"Crawler process finished for: {base_url}")
+
+    return results
 
 
 def discover_links(base_url: str, config) -> List[str]:
@@ -110,20 +154,19 @@ def discover_links(base_url: str, config) -> List[str]:
     settings = {
         "LOG_LEVEL": config.LOG_LEVEL,
         "USER_AGENT": config.CRAWLER_USER_AGENT,
-        "ROBOTSTXT_OBEY": True,  # Respect robots.txt
-        "CLOSESPIDER_PAGECOUNT": config.CRAWLER_MAX_PAGES,  # Limit number of pages to prevent infinite crawling
-        "DOWNLOAD_DELAY": 0.25,  # Delay between requests to be polite
-        "CONCURRENT_REQUESTS": 8,  # Number of concurrent requests
-        "CONCURRENT_REQUESTS_PER_DOMAIN": 4,  # Max concurrent requests per domain
-        "RETRY_TIMES": 2,  # Number of times to retry failed requests
-        "DOWNLOAD_TIMEOUT": 10,  # Timeout for each request
+        "ROBOTSTXT_OBEY": True,
+        "CLOSESPIDER_PAGECOUNT": config.CRAWLER_MAX_PAGES,
+        "DOWNLOAD_DELAY": 0.25,
+        "CONCURRENT_REQUESTS": 8,
+        "CONCURRENT_REQUESTS_PER_DOMAIN": 4,
+        "RETRY_TIMES": 2,
+        "DOWNLOAD_TIMEOUT": 10,
+        "CLOSESPIDER_TIMEOUT": 30,
     }
 
     try:
-        # Create the CrawlerProcess with the configured settings
         process = CrawlerProcess(settings=settings)
 
-        # Start the crawl with the InternalLinkSpider
         process.crawl(
             InternalLinkSpider,
             start_url=base_url,
@@ -131,13 +174,13 @@ def discover_links(base_url: str, config) -> List[str]:
             results_list=discovered_urls,
         )
 
-        # Start the crawling process (this will block until crawling is finished)
         process.start()
 
     except Exception as e:
         # Log any errors that occur during crawling
         logging.error(f"Error during crawling: {e}")
-        return []  # Return empty list in case of error
+        logging.error(traceback.format_exc())
+        return []
 
     # Return the list of unique URLs discovered during crawling
     return list(set(discovered_urls))

@@ -7,154 +7,15 @@ import os
 import time
 import threading
 import queue
-from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
-import json
+from datetime import datetime
 
-from flask import Flask
 
 from config import get_config
 from datastore.store import DataStore
-from fetching.fetcher import ContentFetcher
-from diffing.calculator import DiffCalculator
-from detection.detector import DefacementDetector
-from notification.alerter import Alerter
 from webui.routes import create_app
-from crawling import crawler
-from logger import setup_logging, get_logger, log_watch_event
+from logger import setup_logging, get_logger
 from crawler_worker import CrawlerWorker
-
-class DefectionDetectionWorker:
-    """Worker process that handles checking URLs for defacement."""
-
-    def __init__(self, work_queue: queue.Queue, datastore: DataStore, config):
-        """Initialize the worker with a queue and datastore."""
-        self.work_queue = work_queue
-        self.datastore = datastore
-        self.config = config
-        self.fetcher = ContentFetcher(config)
-        self.diff_calculator = DiffCalculator()
-        self.detector = DefacementDetector(config)
-        self.alerter = Alerter(config)
-        self.logger = get_logger("worker")
-
-    def process_watch_job(self, watch_uuid: str) -> bool:
-        """
-        Process a single watch job.
-        Returns: True if successful, False otherwise
-        """
-        try:
-            log_watch_event(
-                watch_uuid,
-                watch["url"] if "watch" in locals() else "unknown",
-                "check_start",
-            )
-
-            # Get watch configuration
-            watch = self.datastore.get_watch(watch_uuid)
-            if not watch:
-                self.logger.error(f"Watch {watch_uuid} not found")
-                log_watch_event(
-                    watch_uuid, "unknown", "error", {"reason": "watch_not_found"}
-                )
-                return False
-
-            # Update status to checking
-            self.datastore.update_watch_status(
-                watch_uuid, self.config.STATUSES["CHECKING"]
-            )
-            log_watch_event(
-                watch_uuid,
-                watch["url"],
-                "status_update",
-                {"status": self.config.STATUSES["CHECKING"]},
-            )
-
-            # Fetch content and screenshot
-            html_content, screenshot_bytes = self.fetcher.fetch(
-                watch["url"],
-                watch.get("fetch_method", self.config.DEFAULT_FETCH_METHOD),
-            )
-
-            if not html_content or not screenshot_bytes:
-                self.logger.error(f"Failed to fetch content for {watch['url']}")
-                log_watch_event(
-                    watch_uuid, watch["url"], "error", {"reason": "fetch_failed"}
-                )
-                self.datastore.update_watch_status(watch_uuid, "error")
-                return False
-
-            # Save new snapshot
-            snapshot_path = self.datastore.save_snapshot(
-                watch_uuid, html_content, screenshot_bytes
-            )
-
-            # Get previous snapshot for comparison
-            prev_snapshot_path = self.datastore.get_latest_snapshot_path(watch_uuid)
-            prev_content = None
-
-            if prev_snapshot_path and prev_snapshot_path != snapshot_path:
-                prev_content = self.datastore.get_snapshot_content(prev_snapshot_path)
-
-                # Calculate diff
-                diff_html = self.diff_calculator.get_diff(
-                    prev_content,
-                    html_content,
-                    f"Previous Version ({datetime.fromtimestamp(watch['last_checked'])})",
-                    f"Current Version ({datetime.now()})",
-                )
-
-                # Save diff
-                old_timestamp = int(os.path.basename(prev_snapshot_path).split("_")[0])
-                new_timestamp = int(os.path.basename(snapshot_path).split("_")[0])
-                self.datastore.save_diff(
-                    watch_uuid, old_timestamp, new_timestamp, diff_html
-                )
-
-                # Detect defacement
-                is_defaced, reasons = self.detector.detect(
-                    html_content, screenshot_bytes, prev_content
-                )
-
-                if is_defaced:
-                    # Send alert
-                    self.alerter.send_alert(watch_uuid, watch["url"], reasons)
-                    self.datastore.update_watch_status(
-                        watch_uuid, self.config.STATUSES["DEFACED"], True
-                    )
-                    log_watch_event(
-                        watch_uuid, watch["url"], "defaced", {"reasons": reasons}
-                    )
-                else:
-                    # Check if previously defaced and now recovered
-                    if watch.get("is_defaced", False):
-                        self.alerter.send_recovery_alert(watch_uuid, watch["url"])
-                        self.datastore.update_watch_status(
-                            watch_uuid, self.config.STATUSES["NORMAL"], False
-                        )
-                        log_watch_event(watch_uuid, watch["url"], "recovered")
-                    else:
-                        self.datastore.update_watch_status(
-                            watch_uuid, self.config.STATUSES["CHANGED"]
-                        )
-                        log_watch_event(watch_uuid, watch["url"], "changed")
-            else:
-                # First time checking this URL
-                self.datastore.update_watch_status(
-                    watch_uuid, self.config.STATUSES["NORMAL"]
-                )
-                log_watch_event(watch_uuid, watch["url"], "baseline_established")
-
-            return True
-
-        except Exception as e:
-            self.logger.error(f"Error processing watch {watch_uuid}: {e}")
-            log_watch_event(watch_uuid, "unknown", "error", {"reason": str(e)})
-            try:
-                self.datastore.update_watch_status(watch_uuid, "error")
-            except:
-                pass
-            return False
+from detection_worker import DefectionDetectionWorker
 
 
 class DefectionDetectionScheduler:
@@ -266,23 +127,21 @@ class DefectionDetectionSystem:
         """Run a worker thread."""
         while True:
             try:
-                # Get work from queue (blocking)
                 watch_uuid = self.work_queue.get(
                     timeout=self.config.WORKER_QUEUE_TIMEOUT
                 )
-                if watch_uuid is None:  # Poison pill
+                if watch_uuid is None:
                     break
 
-                # Process the watch job
                 worker.process_watch_job(watch_uuid)
 
-                # Mark task as done
                 self.work_queue.task_done()
 
             except queue.Empty:
                 continue
             except Exception as e:
                 self.logger.error(f"Worker error: {e}")
+
 
 class DefectionDetectionSystem:
     """Main system that orchestrates everything."""
@@ -330,17 +189,13 @@ class DefectionDetectionSystem:
         """Run a worker thread."""
         while True:
             try:
-                # Get work from queue (blocking)
                 watch_uuid = self.work_queue.get(
                     timeout=self.config.WORKER_QUEUE_TIMEOUT
                 )
-                if watch_uuid is None:  # Poison pill
+                if watch_uuid is None:
                     break
 
-                # Process the watch job
                 worker.process_watch_job(watch_uuid)
-
-                # Mark task as done
                 self.work_queue.task_done()
 
             except queue.Empty:
@@ -350,7 +205,6 @@ class DefectionDetectionSystem:
 
     def start(self):
         """Start the entire system."""
-        # Configure logging using our centralized system
         setup_logging(log_level=self.config.LOG_LEVEL, log_dir=self.config.LOG_DIR)
 
         self.logger.info("Starting Defection Detection System")

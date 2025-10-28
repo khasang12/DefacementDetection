@@ -7,9 +7,15 @@
     <div class="card-header">
         <h1 class="card-title">📄 Snapshot: {{ watch.url }}</h1>
         <div>
+            {% if watch.parent_uuid %}
+            <a href="{{ url_for('site_details', site_watch_uuid=watch.parent_uuid) }}" class="btn btn-secondary">
+                ← Back to Site Details
+            </a>
+            {% else %}
             <a href="{{ url_for('history', watch_uuid=watch_uuid) }}" class="btn btn-secondary">
                 ← Back to History
             </a>
+            {% endif %}
         </div>
     </div>
 

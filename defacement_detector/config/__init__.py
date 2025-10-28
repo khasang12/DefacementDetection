@@ -27,7 +27,7 @@ class Config:
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", "5000"))
     DEBUG: bool = os.getenv("DEBUG", "False").lower() == "true"
-    NUM_WORKERS: int = int(os.getenv("NUM_WORKERS", "2"))
+    NUM_WORKERS: int = int(os.getenv("NUM_WORKERS", "4"))
 
     # Data storage paths
     DATA_PATH: str = os.getenv("DATA_PATH", "datastore/data")
@@ -62,9 +62,9 @@ class Config:
     VIEWPORT_HEIGHT: int = int(os.getenv("VIEWPORT_HEIGHT", "1080"))
 
     # Crawler configuration
-    CRAWLER_MAX_PAGES: int = int(os.getenv("CRAWLER_MAX_PAGES", "1000"))
+    CRAWLER_MAX_PAGES: int = int(os.getenv("CRAWLER_MAX_PAGES", "300"))
     CRAWLER_USER_AGENT: str = os.getenv(
-        "CRAWLER_USER_AGENT", "DefacementDetectionCrawler/1.0"
+        "CRAWLER_USER_AGENT", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
     )
 
     @property
@@ -155,20 +155,13 @@ class Config:
         "tài xỉu",
         "xóc đĩa",
         "chẵn lẻ",
-        "3d",
-        "4d",
         "lô đề",
         "lô tô",
         "cờ bạc",
         "đánh bạc",
-        "cược",
         "cá cược",
         "nhà cái",
         "nhà cái uy tín",
-        "đăng ký",
-        "đăng nhập",
-        "thể thao",
-        "kèo",
         "tỷ lệ",
         "bắt bài",
         "bắt bài tại",
@@ -181,12 +174,6 @@ class Config:
         "tiền cược",
         "đổi thưởng",
         "đổi xu",
-        "đổi tiền",
-        "vietlott",
-        "mega 6/45",
-        "max 4d",
-        "power 6/55",
-        "keno",
         "number game",
         "thùng phá sảnh",
         "sảnh rồng",
@@ -220,7 +207,6 @@ class Config:
         "địt cụ",
         "đụ mẹ",
         "đụ cụ",
-        "phò",
         "gái làng chơi",
         "hooker",
         "bóng kín",
@@ -242,7 +228,6 @@ class Config:
         "mông to",
         "chim to",
         "hentai",
-        "jav",
         "japanese",
         "korean",
         "vietnamese",
@@ -251,10 +236,8 @@ class Config:
         "naked",
         "tits",
         "boobs",
-        "ass",
         "pussy",
         "cock",
-        "cum",
         "horny",
         "fuck",
         "sex",
@@ -264,16 +247,7 @@ class Config:
         "erotic story",
         "sex story",
         "love story",
-        "yêu",
-        "cưới",
-        "dục",
-        "dâm",
         "khiêu dâm",
-        "khiêu khích",
-        "quần chip",
-        "áo lót",
-        "áo ngực",
-        "quần lót",
     ]
 
     # Additional detection patterns and phrases for comprehensive coverage

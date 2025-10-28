@@ -5,14 +5,13 @@ This module implements security-focused detection heuristics to identify
 potential website defacement attempts through text and image analysis.
 """
 
-import math
 import re
 from collections import Counter
-from typing import Tuple, Optional, List, Dict, Any
-import io
+from typing import Tuple, Optional, List, Dict
 
 from logger import get_logger, log_defacement_alert
 from config import get_config, Config
+from bs4 import BeautifulSoup
 
 
 class DefacementDetector:
@@ -35,7 +34,6 @@ class DefacementDetector:
         self.config = config if config is not None else get_config()
         self.logger = get_logger("detector")
 
-        # Initialize detection lists from configuration
         self.keyword_list = [kw.lower() for kw in self.config.DEFACEMENT_KEYWORDS]
         self.pattern_list = [
             re.compile(pattern, re.IGNORECASE)
@@ -52,7 +50,7 @@ class DefacementDetector:
     def detect(
         self,
         new_text_content: str,
-        new_screenshot_bytes: bytes,
+        new_screenshot_bytes: bytes, # know how to do, skip for now
         old_text_content: Optional[str] = None,
         watch_uuid: Optional[str] = None,
         watch_url: Optional[str] = None,
@@ -70,7 +68,6 @@ class DefacementDetector:
             ("Pattern Analysis", lambda: self.detect_patterns(new_text_content)),
         ]
 
-        # Only run structural changes if old content is available
         if old_text_content:
             detection_modules.append(
                 ("Structural Changes", lambda: self.detect_structural_changes(old_text_content, new_text_content))
@@ -103,7 +100,11 @@ class DefacementDetector:
     ) -> List[str]:
         """Checks for suspicious keywords in the text."""
         reasons = []
-        text_lower = text_content.lower()
+        
+        soup = BeautifulSoup(text_content, 'html.parser')
+        text = soup.get_text(separator=' ', strip=True)
+
+        text_lower = text.lower()
 
         for keyword in self.keyword_list:
             if keyword in text_lower:
@@ -118,8 +119,7 @@ class DefacementDetector:
             if phrase in text_lower:
                 reasons.append(f"Defacement phrase found: '{phrase}'")
 
-        # Additional text analysis
-        text_analysis_reasons = self._advanced_text_analysis(text_content)
+        text_analysis_reasons = self._advanced_text_analysis(text)
         reasons.extend(text_analysis_reasons)
 
         return reasons
@@ -147,13 +147,11 @@ class DefacementDetector:
             r'vietlott|mega[-_\s]*6/45|max[-_\s]*4d|power[-_\s]*6/55',
         ]
         
-        # Check for each pattern and add reasons
         for pattern in vietnamese_gambling_indicators:
             matches = re.findall(pattern, text_lower, re.IGNORECASE)
             if matches:
                 reasons.append(f"Vietnamese gambling pattern detected: {pattern} (found {len(matches)} occurrences)")
         
-        # Check for combinations of keywords that might indicate gambling sites
         gambling_combinations = [
             ('game', 'bài'),
             ('cược', 'trực tuyến'),
@@ -173,19 +171,6 @@ class DefacementDetector:
                 # Check if they appear close to each other in the text
                 if self._are_words_close(text_lower, word1, word2, max_distance=100):
                     reasons.append(f"Vietnamese gambling combination detected: '{word1}' and '{word2}' found together")
-        
-        # Check for gambling-related phone numbers or bank accounts in context
-        # These are often added in defacement attacks
-        phone_patterns = [
-            r'(?:tel|phone|sdt|điện thoại)[:\s]*[0-9\s\-\+]{10,}',
-            r'[0-9\s\-\+]{10,}.*(?:cược|game|gửi|chuyển|bank)',
-            r'(?:stk|số tài khoản|tài khoản bank|ngân hàng)[:\s]*[0-9\s\-\+]{6,}',
-        ]
-        
-        for pattern in phone_patterns:
-            matches = re.findall(pattern, text_lower, re.IGNORECASE)
-            if matches:
-                reasons.append(f"Vietnamese gambling contact pattern detected: {pattern} (found {len(matches)} occurrences)")
         
         return reasons
 
@@ -207,18 +192,16 @@ class DefacementDetector:
         self.logger.info("Performing advanced text analysis...")
         # Check for excessive special characters (common in defacements)
         special_char_ratio = self._calculate_special_character_ratio(text_content)
-        if special_char_ratio > 0.3:  # More than 30% special characters
+        if special_char_ratio > 0.4:
             reasons.append(f"High special character ratio: {special_char_ratio:.1%}")
 
         # Check for suspicious character patterns
         suspicious_patterns = self._find_suspicious_character_patterns(text_content)
         reasons.extend(suspicious_patterns)
 
-        # Check for excessive repetition
         repetition_reasons = self._check_text_repetition(text_content)
         reasons.extend(repetition_reasons)
 
-        # Enhanced Vietnamese content analysis
         vietnamese_content_reasons = self._analyze_vietnamese_content(text_content)
         reasons.extend(vietnamese_content_reasons)
 
@@ -230,16 +213,33 @@ class DefacementDetector:
         text_lower = text_content.lower()
         
         # Advanced patterns for Vietnamese gambling that use special characters to avoid detection
+        vowel_classes = {
+            'a': r'[a4@áàảãạâấầẩẫậăắằẳẵặ]',
+            'o': r'[o0ôốồổỗộơớờởỡợ]',
+            'u': r'[uưứừửữự]',
+            'e': r'[e3êếềểễệ]',
+            'i': r'[i1íìỉĩị]',
+        }
+       
+        a, o, u, e, i = vowel_classes.values()
+        
         advanced_vn_patterns = [
-            # Patterns that use special characters to avoid keyword detection
-            r'g[4@áàảãạâấầẩẫậăắằẳẵặ]m[-_\s]*b[4@áàảãạâấầẩẫậăắằẳẵặ]i',  # game bài with special chars
-            r'c[4@áàảãạâấầẩẫậăắằẳẵặ] c[4@áàảãạâấầẩẫậăắằẳẵặ][-\s]*tr[4@áàảãạâấầẩẫậăắằẳẵặ]c[-_\s]*tuy[4@áàảãạâấầẩẫậăắằẳẵặ]n',  # cược trực tuyến
-            r'n[4@áàảãạâấầẩẫậăắằẳẵặ] c[4@áàảãạâấầẩẫậăắằẳẵặ]i[-_\s]*uy[-_\s]*t[i1íìỉĩị][4@áàảãạâấầẩẫậăắằẳẵặ]',  # nhà cái uy tín
-            r't[4@áàảãạâấầẩẫậăắằẳẵặ]i[-_\s]*x[7]u',  # tài xỉu
-            r'x[0]c[-_\s]*d[9]',  # xóc đĩa
-            r'n[7] h[7]',  # nổ hũ
-            r'qu[4@áàảãạâấầẩẫậăắằẳẵặ]y[-_\s]*h[7]',  # quay hũ
-            r'l[0] d[8]',  # lô đề
+            # game bài
+            rf'g{a}m[-_\s]*b{a}i',
+            # cá cược trực tuyến
+            rf'c{a}[-_\s]*c{u}c[-_\s]*tr{u}c[-_\s]*tuy{e}n',
+            # nhà cái uy tín
+            rf'nh{a}[-_\s]*c{a}i[-_\s]*uy[-_\s]*t{i}n',
+            # tài xỉu
+            rf't{a}i[-_\s]*x{i}u',
+            # xóc đĩa
+            rf'x{o}c[-_\s]*d{i}{a}',
+            # nổ hũ
+            rf'n{o}[-_\s]*h{u}',
+            # quay hũ
+            rf'qu{a}y[-_\s]*h{u}',
+            # lô đề
+            rf'l{o}[-_\s]*d[e38êếềểễệ]', # Added '8' from your original
         ]
         
         for pattern in advanced_vn_patterns:
@@ -247,42 +247,39 @@ class DefacementDetector:
             if matches:
                 reasons.append(f"Advanced Vietnamese gambling pattern detected: {pattern} (found {len(matches)} occurrences)")
         
-        # Suspicious gambling link patterns
-        gambling_link_patterns = [
-            # Suspicious gambling links with Vietnamese terms
-            r'<a[^>]+>([^<]*)(?:game|cược|casino|bet|nổ|hũ|slot|xèng|đánh)[-_\s\w]*([^<]*)</a>',
-            # Links with Vietnamese gambling terms in URL
-            r'<a[^>]+href=["\'][^"\']*(?:game|cược|casino|bet|nổ|hũ|slot|xèng|đánh)[^"\']*["\'][^>]*>',
-            # Button links to gambling sites
-            r'<(?:button|input|div)[^>]*(?:onclick|href|src)=["\'][^"\']*'
-            r'(?:[^\s]*\.(?:vn|com|net)/)'
-            r'(?:[^\s]*)(?:game|cược|casino|bet|nổ|hũ|slot)[^\s]*["\'][^>]*>',
-        ]
+        KEYWORD_PATTERN = re.compile(
+            r'(game|cược|casino|bet|nổ|hũ|slot|xèng|đánh bài|đánh bạc|nhà cái|tài xỉu|xóc đĩa)',
+            re.IGNORECASE
+        )
         
-        for pattern in gambling_link_patterns:
-            matches = re.findall(pattern, text_content, re.IGNORECASE)
-            if matches:
-                reasons.append(f"Suspicious Vietnamese gambling link pattern: {len(matches)} matches found")
+        soup = BeautifulSoup(text_content, 'html.parser')
+        for tag in soup.find_all('a'):
+            href = tag.get('href')
+            if href and KEYWORD_PATTERN.search(href):
+                reasons.append(f"Suspicious <a> href found: {href}")
+
+            text = tag.get_text()
+            if text and KEYWORD_PATTERN.search(text):
+                reasons.append(f"Suspicious <a> text found: '{text.strip()}'")
+
+        event_attributes = ['onclick', 'href', 'src', 'data-href']
+        for tag in soup.find_all(['button', 'input', 'div', 'span']):
+            for attr in event_attributes:
+                attr_value = tag.get(attr)
+                if attr_value and KEYWORD_PATTERN.search(attr_value):
+                    reasons.append(f"Suspicious attribute {attr} on <{tag.name}> tag: {attr_value}")
         
-        # Check for iframes or objects loading Vietnamese gambling content
-        embed_patterns = [
-            r'<iframe[^>]*src\s*=\s*["\'][^"\']*(?:game|cược|casino|bet|nổ|hũ|slot|vn)[^"\']*["\'][^>]*>',
-            r'<object[^>]*data\s*=\s*["\'][^"\']*(?:game|cược|casino|bet|nổ|hũ|slot|vn)[^"\']*["\'][^>]*>',
-            r'<embed[^>]*src\s*=\s*["\'][^"\']*(?:game|cược|casino|bet|nổ|hũ|slot|vn)[^"\']*["\'][^>]*>',
-        ]
-        
-        for pattern in embed_patterns:
-            matches = re.findall(pattern, text_content, re.IGNORECASE)
-            if matches:
-                reasons.append(f"Embedded Vietnamese gambling content detected: {len(matches)} embedded elements")
+        for tag in soup.find_all('embed'):
+            src = tag.get('src')
+            if src and KEYWORD_PATTERN.search(src):
+                reasons.append(f"Suspicious <embed> src found: {src}")
         
         return reasons
 
     def _analyze_vietnamese_content(self, text_content: str) -> List[str]:
         """Analyze Vietnamese-specific content patterns that might indicate defacement."""
+        # skip for now
         reasons = []
-        text_lower = text_content.lower()
-        self.logger.info("Analyzing Vietnamese-specific content patterns...")
         return reasons
 
     def _calculate_special_character_ratio(self, text: str) -> float:
@@ -305,12 +302,6 @@ class DefacementDetector:
             match = re.search(repeated_char_pattern, text)
             reasons.append(f"Suspicious character repetition: {match.group()}")
 
-        # Check for base64-like patterns
-        base64_like_pattern = r'[A-Za-z0-9+/]{20,}={0,2}'
-        matches = re.findall(base64_like_pattern, text)
-        if matches:
-            reasons.append(f"Potential base64-like content found: {len(matches)} matches")
-
         return reasons
 
     def _check_text_repetition(self, text: str) -> List[str]:
@@ -318,19 +309,17 @@ class DefacementDetector:
         self.logger.info("Checking for text repetition...")
         reasons = []
 
-        # Find repeated phrases or sentences
         sentences = re.split(r'[.!?]+', text)
         sentence_counts = Counter([s.strip() for s in sentences if s.strip()])
         
-        repeated_sentences = [sentence for sentence, count in sentence_counts.items() if count > 3]
+        repeated_sentences = [sentence for sentence, count in sentence_counts.items() if count > 10]
         if repeated_sentences:
             reasons.append(f"Repeated sentences detected: {len(repeated_sentences)} patterns")
 
-        # Check for repeated word patterns (more than 5 occurrences might be suspicious)
         words = [w.lower() for w in re.findall(r'\b\w+\b', text)]
         word_counts = Counter(words)
         
-        repeated_words = [word for word, count in word_counts.items() if count > 10 and len(word) > 3]
+        repeated_words = [word for word, count in word_counts.items() if count > 100 and len(word) > 3]
         if repeated_words:
             reasons.append(f"Suspicious word repetition: {', '.join(repeated_words[:5])}")
 
@@ -391,7 +380,7 @@ class DefacementDetector:
         obfuscation_patterns = [
             # Dean Edwards packer style (like the sample)
             r'eval\s*\(\s*function\s*\([p,a,c,k,e,d]+\)',
-            r'function\s*\([p,a,c,k,e,d]+\)',
+            # r'function\s*\([p,a,c,k,e,d]+\)',
             r'\.split\s*\(\s*[\"\\]\|[\"\\]\s*\)',
             r'String\.fromCharCode\s*\(',
             r'toString\s*\(\s*36\s*\)',
@@ -407,9 +396,6 @@ class DefacementDetector:
             r'\[\s*["\'][^"\']*["\']\s*\]\s*\.\s*join\s*\(',  # Array join obfuscation
             r'\\d+\s*\+\s*["\'][^"\']*["\']',  # String concatenation with numbers
 
-            # High entropy strings (often obfuscated)
-            r'[\"\\][a-zA-Z0-9+/]{50,}={0,2}[\"\\]',  # Base64-like strings
-
             # Suspicious variable names in obfuscation
             r'\b(?:_0x[a-f0-9]+|_[a-f0-9]{4,}|\\$[a-f0-9]+)\b',
 
@@ -422,14 +408,6 @@ class DefacementDetector:
             matches = re.findall(pattern, text_content, re.IGNORECASE | re.MULTILINE)
             if matches:
                 reasons.append(f"Obfuscation pattern detected: {pattern[:50]}...")
-
-        # Check for high entropy in script content
-        high_entropy_scripts = self._detect_high_entropy_content(text_content)
-        reasons.extend(high_entropy_scripts)
-
-        # Check for suspicious encoded content
-        encoded_content = self._detect_suspicious_encoding(text_content)
-        reasons.extend(encoded_content)
 
         return reasons
 
@@ -489,53 +467,6 @@ class DefacementDetector:
 
         return reasons
 
-    def _detect_high_entropy_content(self, text_content: str) -> List[str]:
-        """
-        Detects high entropy content that is often indicative of obfuscation.
-        """
-        reasons = []
-
-        # Extract strings from content
-        strings = re.findall(r'["\']([^"\']{20,})["\']', text_content)
-
-        for string in strings:
-            # Calculate Shannon entropy
-            entropy = self._calculate_entropy(string)
-            if entropy > 4.5:  # High entropy threshold
-                reasons.append(f"High entropy string detected (entropy: {entropy:.2f})")
-
-        return reasons
-
-    def _detect_suspicious_encoding(self, text_content: str) -> List[str]:
-        """
-        Detects suspicious encoding patterns.
-        """
-        reasons = []
-
-        # Base64 patterns
-        base64_patterns = [
-            r'[A-Za-z0-9+/]{50,}={0,2}',
-            r'data:(?:text|application)\/[^;]+;base64,',
-        ]
-
-        for pattern in base64_patterns:
-            if re.search(pattern, text_content):
-                reasons.append(f"Base64 encoding pattern detected: {pattern[:30]}...")
-
-        # Hex encoding patterns
-        hex_patterns = [
-            r'\\x[0-9a-fA-F]{2}',
-            r'%[0-9a-fA-F]{2}',
-            r'&#x[0-9a-fA-F]+;',
-        ]
-
-        for pattern in hex_patterns:
-            matches = re.findall(pattern, text_content)
-            if len(matches) > 5:  # Multiple hex encodings
-                reasons.append(f"Multiple hex encodings detected: {len(matches)} occurrences")
-
-        return reasons
-
     def _is_suspicious_redirect(self, redirect_match: str) -> bool:
         """
         Determines if a redirect is suspicious based on the target URL.
@@ -557,23 +488,6 @@ class DefacementDetector:
 
         redirect_lower = redirect_match.lower()
         return any(indicator in redirect_lower for indicator in suspicious_indicators)
-
-    def _calculate_entropy(self, string: str) -> float:
-        """
-        Calculates Shannon entropy of a string.
-        """
-        if not string:
-            return 0.0
-
-        counter = Counter(string)
-        length = len(string)
-        entropy = 0.0
-
-        for count in counter.values():
-            probability = count / length
-            entropy -= probability * math.log2(probability)
-
-        return entropy
 
     def detect_structural_changes(
         self, old_content: str, new_content: str
@@ -673,46 +587,3 @@ class DefacementDetector:
             layout_elements.extend([f"{tag}:{match}" for match in matches])
         
         return layout_elements
-        
-
-    def analyze_change_severity(
-        self, old_content: str, new_content: str
-    ) -> Dict[str, Any]:
-        """
-        Analyze the severity of changes between old and new content.
-
-        Args:
-            old_content: Previous HTML content
-            new_content: Current HTML content
-
-        Returns:
-            Dictionary containing severity analysis metrics
-        """
-        if not old_content:
-            return {
-                "severity": self.config.SEVERITY_LEVELS["HIGH"],
-                "reason": "New content with no previous baseline",
-                "change_percentage": 100.0,
-            }
-
-        # Calculate similarity using difflib
-        import difflib
-
-        similarity = difflib.SequenceMatcher(None, old_content, new_content).ratio()
-        change_percentage = (1 - similarity) * 100
-
-        # Determine severity based on configuration thresholds
-        if change_percentage > self.config.SEVERITY_CRITICAL_THRESHOLD:
-            severity = self.config.SEVERITY_LEVELS["CRITICAL"]
-        elif change_percentage > self.config.SEVERITY_HIGH_THRESHOLD:
-            severity = self.config.SEVERITY_LEVELS["HIGH"]
-        elif change_percentage > self.config.SEVERITY_MEDIUM_THRESHOLD:
-            severity = self.config.SEVERITY_LEVELS["MEDIUM"]
-        else:
-            severity = self.config.SEVERITY_LEVELS["LOW"]
-
-        return {
-            "severity": severity,
-            "change_percentage": change_percentage,
-            "similarity_ratio": similarity,
-        }

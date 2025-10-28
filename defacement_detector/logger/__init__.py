@@ -18,6 +18,7 @@ from typing import Optional, Dict, Any
 import json
 from pathlib import Path
 from config import get_config
+import traceback
 
 
 class ColoredFormatter(logging.Formatter):
@@ -51,17 +52,15 @@ def setup_logging(log_level: str = "INFO", log_dir: str = "logs"):
         log_level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
         log_dir: Directory to store log files
     """
-    # Create logs directory
+
     log_dir_path = Path(log_dir)
     log_dir_path.mkdir(exist_ok=True)
     
-    # Create console handler with colors
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(ColoredFormatter(
         "%(asctime)s - %(name)s - %(filename)s:%(lineno)d - %(levelname)s - %(message)s"
     ))
     
-    # Create file handler without colors
     file_handler = logging.FileHandler(
         log_dir_path / "defacement_detection.log", 
         encoding="utf-8"
@@ -70,7 +69,6 @@ def setup_logging(log_level: str = "INFO", log_dir: str = "logs"):
         "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
     ))
     
-    # Configure root logger
     logging.basicConfig(
         level=getattr(logging, log_level.upper(), logging.INFO),
         handlers=[console_handler, file_handler]
@@ -94,11 +92,9 @@ def log_defacement_alert(watch_uuid: str, url: str, reasons: list, severity: str
     """
     logger = get_logger("defacement_detection.alerts")
     
-    # Log the alert
     alert_message = f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}"
     logger.critical(alert_message)
     
-    # Also save to alerts.json file
     config = get_config()
     alert_data = {
         "timestamp": datetime.now().isoformat(),
@@ -111,25 +107,22 @@ def log_defacement_alert(watch_uuid: str, url: str, reasons: list, severity: str
     
     alerts_file = Path(config.LOG_DIR) / "alerts.json"
     try:
-        # Read existing alerts
         if alerts_file.exists():
             with open(alerts_file, "r") as f:
                 alerts = json.load(f)
         else:
             alerts = []
             
-        # Add new alert
         alerts.append(alert_data)
         
-        # Keep only last 1000 alerts
         alerts = alerts[-1000:]
         
-        # Write back
         with open(alerts_file, "w") as f:
             json.dump(alerts, f, indent=2)
             
     except Exception as e:
         logger.error(f"Failed to save alert to file: {e}")
+        logger.debug(traceback.format_exc())
 
 
 def log_watch_event(watch_uuid: str, url: str, event_type: str, details: Optional[Dict[str, Any]] = None):
