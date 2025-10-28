@@ -20,7 +20,8 @@ services:
         condition: service_started
       browser-selenium-chrome:
         condition: service_started
-
+    networks:
+      - deface_net
   browser-sockpuppet-chrome:
     hostname: browser-sockpuppet-chrome
     image: dgtlmoon/sockpuppetbrowser:latest
@@ -31,7 +32,8 @@ services:
     environment:
       - SCREEN_WIDTH=1920
       - SCREEN_HEIGHT=1024
-
+    networks:
+      - deface_net
   browser-selenium-chrome:
     hostname: browser-selenium-chrome
     image: selenium/standalone-chrome:4
@@ -39,6 +41,11 @@ services:
     volumes:
       - /dev/shm:/dev/shm
     restart: unless-stopped
+    networks:
+      - deface_net
 
 volumes:
   datastore_data:
+
+networks:
+  deface_net:
