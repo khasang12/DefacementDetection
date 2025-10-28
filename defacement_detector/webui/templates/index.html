@@ -26,6 +26,52 @@
                 </thead>
                 <tbody>
                     {% for watch_uuid, watch in watches.items() %}
+                    {% if watch.watch_type == 'site' %}
+                    <tr>
+                        <td>🌐 <a href="{{ url_for('site_details', site_watch_uuid=watch_uuid) }}" class="text-break">
+                                {{ watch.url }}
+                            </a>
+                            {% if watch.is_defaced %}
+                                <span class="status status-defaced">⚠️ DEFACED</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ watch.child_count }} pages</td>
+                        <td>
+                            {% if watch.last_checked %}
+                                {{ watch.last_checked | timestamp_to_datetime }}
+                            {% else %}
+                                Never
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set hours = (watch.interval // 3600) %}
+                            {% set minutes = ((watch.interval % 3600) // 60) %}
+                            {% if hours > 0 %}
+                                {{ hours }}h {% if minutes > 0 %}{{ minutes }}m{% endif %}
+                            {% else %}
+                                {{ minutes }}m
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="text-sm">{{ watch.fetch_method or 'playwright' }}</span>
+                        </td>
+                        <td>
+                            <div class="btn-group">
+                                <button onclick="checkNow('{{ watch_uuid }}')" class="btn btn-sm btn-primary">
+                                    🕷️ Crawl Now
+                                </button>
+                                <a href="{{ url_for('site_details', site_watch_uuid=watch_uuid) }}" class="btn btn-sm btn-secondary">
+                                    📄 Details
+                                </a>
+                                <a href="{{ url_for('delete_watch', watch_uuid=watch_uuid) }}"
+                                   onclick="return confirm('Are you sure you want to delete this site watch and all its monitored pages?')"
+                                   class="btn btn-sm btn-danger">
+                                    🗑️
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
                     <tr>
                         <td>
                             <a href="{{ watch.url }}" target="_blank" class="text-break">
@@ -78,6 +124,7 @@
                             </div>
                         </td>
                     </tr>
+                    {% endif %}
                     {% endfor %}
                 </tbody>
             </table>

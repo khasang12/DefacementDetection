@@ -20,19 +20,69 @@
         </div>
 
         <div class="form-group">
-            <label for="interval" class="form-label">Check Interval</label>
-            <select id="interval" name="interval" class="form-control form-select">
-                <option value="300">Every 5 minutes</option>
-                <option value="600">Every 10 minutes</option>
-                <option value="1800">Every 30 minutes</option>
-                <option value="3600" selected>Every 1 hour</option>
-                <option value="7200">Every 2 hours</option>
-                <option value="14400">Every 4 hours</option>
-                <option value="21600">Every 6 hours</option>
-                <option value="43200">Every 12 hours</option>
-                <option value="86400">Every 24 hours</option>
-            </select>
-            <small class="text-muted">How frequently to check this URL for changes</small>
+            <div class="form-check">
+                <input type="checkbox" id="monitor_entire_site" name="monitor_entire_site" class="form-check-input"
+                       onchange="toggleIntervalFields()">
+                <label for="monitor_entire_site" class="form-check-label">
+                    <strong>Monitor entire site</strong> (crawl all internal pages)
+                </label>
+            </div>
+            <small class="text-muted">
+                When checked, the system will automatically discover and monitor all internal pages on this domain.
+            </small>
+        </div>
+
+        <!-- URL watch interval group (default visible) -->
+        <div id="url_interval_group">
+            <div class="form-group">
+                <label for="interval" class="form-label">Check Interval</label>
+                <select id="interval" name="interval" class="form-control form-select">
+                    <option value="300">Every 5 minutes</option>
+                    <option value="600">Every 10 minutes</option>
+                    <option value="1800">Every 30 minutes</option>
+                    <option value="3600" selected>Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                </select>
+                <small class="text-muted">How frequently to check this URL for changes</small>
+            </div>
+        </div>
+
+        <!-- Site watch interval group (default hidden) -->
+        <div id="site_interval_group" style="display: none;">
+            <div class="form-group">
+                <label for="crawl_interval" class="form-label">Site Crawl Interval</label>
+                <select id="crawl_interval" name="crawl_interval" class="form-control form-select">
+                    <option value="3600">Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                    <option value="172800">Every 48 hours</option>
+                    <option value="259200">Every 72 hours</option>
+                </select>
+                <small class="text-muted">How frequently to crawl the site for new pages</small>
+            </div>
+
+            <div class="form-group">
+                <label for="child_interval" class="form-label">Default Check Interval for Child Pages</label>
+                <select id="child_interval" name="child_interval" class="form-control form-select">
+                    <option value="300">Every 5 minutes</option>
+                    <option value="600">Every 10 minutes</option>
+                    <option value="1800">Every 30 minutes</option>
+                    <option value="3600" selected>Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                </select>
+                <small class="text-muted">Default check interval for all discovered internal pages</small>
+            </div>
         </div>
 
         <div class="form-group">
@@ -94,6 +144,20 @@
 
 {% block scripts %}
 <script>
+function toggleIntervalFields() {
+    const siteCheckbox = document.getElementById('monitor_entire_site');
+    const urlIntervalGroup = document.getElementById('url_interval_group');
+    const siteIntervalGroup = document.getElementById('site_interval_group');
+
+    if (siteCheckbox.checked) {
+        urlIntervalGroup.style.display = 'none';
+        siteIntervalGroup.style.display = 'block';
+    } else {
+        urlIntervalGroup.style.display = 'block';
+        siteIntervalGroup.style.display = 'none';
+    }
+}
+
 function testFetchNow() {
     const url = document.getElementById('url').value;
     const method = document.getElementById('fetch_method').value;
