@@ -70,3 +70,17 @@ def get_file_hashes(service_name: str, path: str) -> dict:
     except Exception as e:
         logger.error(f"Unexpected error in get_file_hashes: {str(e)}")
         return {}
+    
+
+if __name__ == "__main__":
+    # Example usage
+    url = "http://127.0.0.1:8081/login.php"
+    html_content = capture_website_data(url)
+    if html_content:
+        logger.info(f"Captured HTML content of length {len(html_content)}")
+
+    service = "vulnerable_app"
+    path = "/var/www/html"
+    hashes = get_file_hashes(service, path)
+    if hashes:
+        logger.info(f"Captured {len(hashes)} file hashes from service '{service}'")

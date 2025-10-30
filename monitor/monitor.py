@@ -9,7 +9,7 @@ from agent import capture_website_data, get_file_hashes
 from engine import AnalysisEngine
 from alerter import Alerter
 from logger import logger
-
+from network_monitor import create_network_baseline
 
 def parse_monitor_urls(urls_str: str):
     """Parse monitor URLs from environment variable.
@@ -151,6 +151,14 @@ def main():
                 else:
                     logger.error(f"Failed to create baseline for {url_id}: No data captured")
 
+                try:
+                    # from network_monitor import create_network_baseline
+                    # create_network_baseline will save a separate baselines/<url_id>_network.json
+                    create_network_baseline(url_id, url)
+                    logger.info(f"Created network baseline for {url_id}")
+                except Exception as e:
+                    logger.error(f"Failed to create network baseline for {url_id}: {e}")
+
         elif args.mode == 'monitor':
             logger.info("--- MONITORING MODE ---")
             check_interval = args.interval
@@ -210,6 +218,25 @@ def main():
                                 alerter.alert(url_id, alert_msg)
                             else:
                                 logger.info(f"No file changes detected for {url_id}")
+
+                        # Check for network changes
+                        try:
+                            from network_monitor import analyze_network
+                            net_result = analyze_network(target)
+                            if net_result.get("error"):
+                                logger.warning(f"{url_id}: Network check error: {net_result['error']}")
+                            else:
+                                reasons = net_result.get("reasons", [])
+                                if reasons:
+                                    # build a readable message
+                                    msgs = [r.get("message") for r in reasons]
+                                    alert_msg = f"Network anomaly detected: {', '.join(msgs)}"
+                                    logger.warning(f"{url_id}: {alert_msg}")
+                                    alerter.alert(url_id, alert_msg)
+                                else:
+                                    logger.info(f"No network anomalies detected for {url_id}")
+                        except Exception as e:
+                            logger.error(f"Network analysis failed for {url_id}: {e}")
 
                     logger.info(f"Completed monitoring cycle. Next check in {check_interval} seconds")
                     time.sleep(check_interval)
