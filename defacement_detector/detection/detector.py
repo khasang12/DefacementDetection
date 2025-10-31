@@ -44,8 +44,6 @@ class DefacementDetector:
         ]
         self.suspicious_scripts = self.config.SUSPICIOUS_SCRIPTS
         self.common_html_elements = self.config.COMMON_HTML_ELEMENTS
-        self.config = config or get_config()
-        self.logger = get_logger("detector")
 
     def detect(
         self,
@@ -130,14 +128,13 @@ class DefacementDetector:
         text_lower = text_content.lower()
         self.logger.info("Analyzing for Vietnamese gambling content patterns...")
         
-        # Vietnamese gambling patterns (already in config but checking for combinations)
         vietnamese_gambling_indicators = [
-            r'game[-_\s]*bài',  # Matches game-bài, game bài, game_bài
+            r'game[-_\s]*bài',
             r'cược[-_\s]*trực[-_\s]*tuyến',
             r'nhà[-_\s]*cái[-_\s]*uy[-_\s]*tín',
             r'casino[-_\s]*trực[-_\s]*tuyến',
             r'live[-_\s]*casino',
-            r'xì[-_\s]*dách',  # Matches xì dách, xì_dách, xì-dách
+            r'xì[-_\s]*dách',
             r'xì[-_\s]*dzach',
             r'tài[-_\s]*xỉu',
             r'xóc[-_\s]*đĩa',
@@ -168,51 +165,9 @@ class DefacementDetector:
         
         for word1, word2 in gambling_combinations:
             if word1 in text_lower and word2 in text_lower:
-                # Check if they appear close to each other in the text
                 if self._are_words_close(text_lower, word1, word2, max_distance=100):
                     reasons.append(f"Vietnamese gambling combination detected: '{word1}' and '{word2}' found together")
         
-        return reasons
-
-    def _are_words_close(self, text: str, word1: str, word2: str, max_distance: int = 50) -> bool:
-        """Check if two words appear within max_distance characters of each other."""
-        # Find all positions of word1
-        pos1 = [m.start() for m in re.finditer(re.escape(word1), text)]
-        pos2 = [m.start() for m in re.finditer(re.escape(word2), text)]
-        
-        for p1 in pos1:
-            for p2 in pos2:
-                if abs(p1 - p2) <= max_distance:
-                    return True
-        return False
-
-    def _advanced_text_analysis(self, text_content: str) -> List[str]:
-        """Perform advanced text analysis for defacement detection."""
-        reasons = []
-        self.logger.info("Performing advanced text analysis...")
-        # Check for excessive special characters (common in defacements)
-        special_char_ratio = self._calculate_special_character_ratio(text_content)
-        if special_char_ratio > 0.4:
-            reasons.append(f"High special character ratio: {special_char_ratio:.1%}")
-
-        # Check for suspicious character patterns
-        suspicious_patterns = self._find_suspicious_character_patterns(text_content)
-        reasons.extend(suspicious_patterns)
-
-        repetition_reasons = self._check_text_repetition(text_content)
-        reasons.extend(repetition_reasons)
-
-        vietnamese_content_reasons = self._analyze_vietnamese_content(text_content)
-        reasons.extend(vietnamese_content_reasons)
-
-        return reasons
-
-    def _detect_vietnamese_gambling_patterns(self, text_content: str) -> List[str]:
-        """Detect sophisticated Vietnamese gambling patterns that may be missed by basic keyword matching."""
-        reasons = []
-        text_lower = text_content.lower()
-        
-        # Advanced patterns for Vietnamese gambling that use special characters to avoid detection
         vowel_classes = {
             'a': r'[a4@áàảãạâấầẩẫậăắằẳẵặ]',
             'o': r'[o0ôốồổỗộơớờởỡợ]',
@@ -273,13 +228,29 @@ class DefacementDetector:
             src = tag.get('src')
             if src and KEYWORD_PATTERN.search(src):
                 reasons.append(f"Suspicious <embed> src found: {src}")
-        
         return reasons
 
-    def _analyze_vietnamese_content(self, text_content: str) -> List[str]:
-        """Analyze Vietnamese-specific content patterns that might indicate defacement."""
-        # skip for now
+    def _are_words_close(self, text: str, word1: str, word2: str, max_distance: int = 50) -> bool:
+        """Check if two words appear within max_distance characters of each other."""
+        # Find all positions of word1
+        pos1 = [m.start() for m in re.finditer(re.escape(word1), text)]
+        pos2 = [m.start() for m in re.finditer(re.escape(word2), text)]
+        
+        for p1 in pos1:
+            for p2 in pos2:
+                if abs(p1 - p2) <= max_distance:
+                    return True
+        return False
+
+    def _advanced_text_analysis(self, text_content: str) -> List[str]:
+        """Perform advanced text analysis for defacement detection."""
         reasons = []
+        self.logger.info("Performing advanced text analysis...")
+        # Check for excessive special characters (common in defacements)
+        special_char_ratio = self._calculate_special_character_ratio(text_content)
+        if special_char_ratio > 0.4:
+            reasons.append(f"High special character ratio: {special_char_ratio:.1%}")
+
         return reasons
 
     def _calculate_special_character_ratio(self, text: str) -> float:
@@ -291,39 +262,6 @@ class DefacementDetector:
 
         special_chars = sum(1 for char in text if char in string.punctuation + " ")
         return special_chars / text_chars
-
-    def _find_suspicious_character_patterns(self, text: str) -> List[str]:
-        """Find suspicious character patterns."""
-        reasons = []
-        self.logger.info("Checking for suspicious character patterns...")
-        # Check for long sequences of repeated characters
-        repeated_char_pattern = r'(.)\1{10,}'  # 10+ repeated characters
-        if re.search(repeated_char_pattern, text):
-            match = re.search(repeated_char_pattern, text)
-            reasons.append(f"Suspicious character repetition: {match.group()}")
-
-        return reasons
-
-    def _check_text_repetition(self, text: str) -> List[str]:
-        """Check for text repetition that might indicate defacement."""
-        self.logger.info("Checking for text repetition...")
-        reasons = []
-
-        sentences = re.split(r'[.!?]+', text)
-        sentence_counts = Counter([s.strip() for s in sentences if s.strip()])
-        
-        repeated_sentences = [sentence for sentence, count in sentence_counts.items() if count > 10]
-        if repeated_sentences:
-            reasons.append(f"Repeated sentences detected: {len(repeated_sentences)} patterns")
-
-        words = [w.lower() for w in re.findall(r'\b\w+\b', text)]
-        word_counts = Counter(words)
-        
-        repeated_words = [word for word, count in word_counts.items() if count > 100 and len(word) > 3]
-        if repeated_words:
-            reasons.append(f"Suspicious word repetition: {', '.join(repeated_words[:5])}")
-
-        return reasons
 
     def detect_patterns(self, text_content: str) -> List[str]:
         """Checks for suspicious HTML/JavaScript patterns."""
@@ -339,17 +277,11 @@ class DefacementDetector:
             if script in text_content:
                 reasons.append(f"Suspicious script content: '{script}'")
 
-        # Enhanced obfuscated JavaScript detection
         obfuscation_reasons = self.detect_obfuscated_javascript(text_content)
         reasons.extend(obfuscation_reasons)
 
-        # Check for suspicious redirects
         redirect_reasons = self.detect_suspicious_redirects(text_content)
         reasons.extend(redirect_reasons)
-
-        # Enhanced Vietnamese gambling pattern detection
-        vietnamese_gambling_reasons = self._detect_vietnamese_gambling_patterns(text_content)
-        reasons.extend(vietnamese_gambling_reasons)
 
         return reasons
 
