@@ -55,26 +55,6 @@ class Alerter:
         # Write to alert log file
         self._write_alert_log(alert_data)
 
-    def _log_alert(self, alert_data: Dict) -> None:
-        """Log alert to console."""
-        severity_symbol = {
-            self.config.SEVERITY_LEVELS['CRITICAL']: '🔴',
-            self.config.SEVERITY_LEVELS['HIGH']: '🟠',
-            self.config.SEVERITY_LEVELS['MEDIUM']: '🟡',
-            self.config.SEVERITY_LEVELS['LOW']: '🔵',
-            'info': '🟢'
-        }.get(alert_data['severity'], '⚪')
-
-        self.logger.critical(f"{severity_symbol} DEFACEMENT DETECTED")
-        self.logger.critical(f"  URL: {alert_data['url']}")
-        self.logger.critical(f"  Watch UUID: {alert_data['watch_uuid']}")
-        self.logger.critical(f"  Severity: {alert_data['severity'].upper()}")
-        self.logger.critical(f"  Timestamp: {alert_data['timestamp']}")
-        self.logger.critical("  Reasons:")
-        for reason in alert_data['reasons']:
-            self.logger.critical(f"    - {reason}")
-        self.logger.critical("-" * 50)
-
     def _send_email_alert(self, alert_data: Dict) -> None:
         """Send email alert."""
         try:
