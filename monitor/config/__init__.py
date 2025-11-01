@@ -348,6 +348,11 @@ class Config:
     SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
     SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
 
+    # SendGrid configuration
+    SENDGRID_API_KEY: str = os.getenv("SENDGRID_API_KEY", "")
+    SENDGRID_FROM_EMAIL: str = os.getenv("SENDGRID_FROM_EMAIL", "")
+    ENABLE_EMAIL: bool = os.getenv('ENABLE_EMAIL', 'false').lower() == 'true'
+
     @property
     def ALERT_RECIPIENTS(self) -> List[str]:
         """Parse alert recipients from environment variable."""
