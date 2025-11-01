@@ -198,7 +198,7 @@ class DefacementDetector:
         ]
         
         for pattern in advanced_vn_patterns:
-            matches = re.findall(pattern, text_lower, re.IGNORECASE | re.IGNORECASE)
+            matches = re.findall(pattern, text_lower, re.IGNORECASE)
             if matches:
                 reasons.append(f"Advanced Vietnamese gambling pattern detected: {pattern} (found {len(matches)} occurrences)")
         
