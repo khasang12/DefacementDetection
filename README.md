@@ -75,9 +75,25 @@ Start the `vulnerable_app` and `monitor_app` services using Docker Compose:
 docker compose up -d --build
 ```
 
-### 4. Create the Baseline
+### 3. Add log tracker to vul_container
 
-Before you can monitor for changes, you need to create a baseline of the current state of the website. Run the monitor in `baseline` mode:
+Add access.log (with body) to vulnerable_app container (make sure vul_app is running)
+
+```bash
+docker compose exec vulnerable_app bash -lc 'cp /var/www/html/vulnerabilities/exec/index.php /tmp/index.php.bak && sed -i "1i <?php include \"/var/www/html/monitor_post_logger.php\"; ?>" /var/www/html/vulnerabilities/exec/index.php && echo "included"'
+```
+
+### 5. Create the Baseline
+
+Before you can monitor for changes, you need to create a baseline of the current state of the website. 
+
+Go to vul_app, login with:
+- username: admin
+- password: password
+Click `Create/Reset Database`
+Login again
+
+Run the monitor in `baseline` mode:
 
 ```bash
 docker compose exec monitor_app python monitor.py --mode baseline
@@ -85,7 +101,9 @@ docker compose exec monitor_app python monitor.py --mode baseline
 
 This will create a `..._baseline.json` file in the `monitor/baselines/` directory containing the DOM hash and file hashes of the target application.
 
-### 5. Start Monitoring
+# Note: the baseline before and after login are different, if you build baseline before login and then you login -> always cause errors
+
+### 6. Start Monitoring
 
 Once the baseline is created, you can start the monitoring process with this command:
 

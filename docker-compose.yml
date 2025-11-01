@@ -3,9 +3,13 @@ include:
 services:
   vulnerable_app:
     image: vulnerables/web-dvwa
+    # platform: linux/amd64 # for linux
     ports:
       - "8081:80"
     restart: always
+    volumes:
+      - ./monitor/logs:/var/log/apache2
+      - ./monitor/monitor_post_logger.php:/var/www/html/monitor_post_logger.php:ro
     networks:
       - deface_net
 
@@ -13,6 +17,7 @@ services:
     platform: linux/x86_64
     build:
       context: ./monitor
+    # platform: linux/amd64 # for linux
     volumes:
       - ./monitor:/app
       - /var/run/docker.sock:/var/run/docker.sock
