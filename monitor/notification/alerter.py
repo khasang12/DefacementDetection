@@ -9,10 +9,7 @@ from datetime import datetime
 from typing import List, Dict
 import json
 
-try:
-    from ..logger import get_logger, log_defacement_alert
-except ImportError:
-    from logger import get_logger, log_defacement_alert
+from logger import get_logger, log_defacement_alert
 
 
 class Alerter:
