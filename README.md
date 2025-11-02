@@ -11,6 +11,43 @@ This project is a website defacement monitoring system that continuously checks 
 
 ## Architecture
 
+```mermaid
+flowchart TB
+    subgraph "Docker Compose Environment"
+        subgraph "vulnerable_app"
+            VA[DVWA Web Application]
+            LOGS[(Log Files)]
+            FILES[(Web Files)]
+            VA --> LOGS
+            VA --> FILES
+        end
+        
+        subgraph "monitor_app"
+            direction TB
+            MONITOR[Monitor Script] --> AGENT
+            MONITOR --> ENGINE
+            MONITOR --> ALERTER
+            
+            AGENT[Agent] --> |DOM Capture| ENGINE
+            AGENT --> |File Hashes| ENGINE
+            AGENT --> |Log Analysis| ENGINE
+            
+            ENGINE[Analysis Engine] --> |Changes Detected| ALERTER
+            
+            ALERTER[Alerter] --> SMS[SMS via Twilio]
+            ALERTER --> EMAIL[Email via SendGrid]
+            
+            BASELINES[(Baselines)]
+            ENGINE --> BASELINES
+            BASELINES --> ENGINE
+        end
+        
+        AGENT -.-> |Reads DOM| VA
+        AGENT -.-> |Calculates Hashes| FILES
+        AGENT -.-> |Monitors| LOGS
+    end
+```
+
 The system consists of two main services orchestrated by Docker Compose:
 
 1.  **`vulnerable_app`:** A target web application to be monitored. In this demo, it's the Damn Vulnerable Web Application (DVWA).
@@ -19,6 +56,82 @@ The system consists of two main services orchestrated by Docker Compose:
     *   **Analysis Engine:** Compares the collected data against a stored baseline to identify any discrepancies.
     *   **Alerter:** Sends notifications when the engine detects changes.
     *   **Monitor:** The main script that orchestrates the monitoring process.
+
+## Architectural Flow
+
+The defacement detection system follows a systematic design and implementation process:
+
+```mermaid
+flowchart TD
+    subgraph "Data Collection Layer"
+        DC1[DOM Capture] --> |BeautifulSoup| A1
+        DC2[File Integrity] --> |Docker SDK| A1
+        DC3[Log Monitoring] --> |Pattern Matching| A1
+    end
+    
+    subgraph "Analysis Layer"
+        A1[Baseline Creation]
+        A2[Structural Fingerprinting]
+        A3[Differential Analysis]
+        A4[Pattern Recognition]
+        A1 --> A2
+        A2 --> A3
+        A3 --> A4
+    end
+    
+    subgraph "Notification Layer"
+        N1[Multi-channel Alerting]
+        N2[Logging]
+        N3[Alert Persistence]
+        A4 --> |Defacement Detected| N1
+        A4 --> |All Events| N2
+        N1 --> N3
+    end
+    
+    subgraph "Deployment Layer"
+        D1[Containerization]
+        D2[Configuration Management]
+        D3[Scheduled Monitoring]
+        D1 --> D2
+        D2 --> D3
+        D3 --> DC1
+    end
+    
+    subgraph "Web Interface Layer"
+        W1[Dashboard]
+        W2[Configuration]
+        W3[Alert History]
+        N3 --> W1
+        W2 --> D2
+        N3 --> W3
+    end
+```
+
+1. **Data Collection Layer**
+   * **DOM Capture:** Uses BeautifulSoup to parse and extract the HTML structure of target webpages
+   * **File Integrity:** Leverages Docker SDK to access container filesystems and calculate SHA-256 hashes
+   * **Log Monitoring:** Implements real-time monitoring of access logs with pattern matching for attack detection
+
+2. **Analysis Layer**
+   * **Baseline Creation:** Establishes initial state snapshots of both DOM structure and file integrity
+   * **Structural Fingerprinting:** Creates unique signatures of webpage structure through recursive DOM traversal
+   * **Differential Analysis:** Compares current state against baselines to identify unauthorized modifications
+   * **Pattern Recognition:** Uses compiled regex patterns to detect SQL injection, XSS, command injection attempts
+
+3. **Notification Layer**
+   * **Multi-channel Alerting:** Integrates with Twilio (SMS) and SendGrid (email) for immediate notifications
+   * **Logging:** Implements comprehensive logging with colored console output and persistent log files
+   * **Alert Persistence:** Stores alert data in structured format for historical analysis
+
+4. **Deployment Layer**
+   * **Containerization:** Isolates monitoring system from target applications using Docker
+   * **Configuration Management:** Uses environment variables for flexible deployment options
+   * **Scheduled Monitoring:** Implements configurable intervals for periodic checks
+
+5. **Web Interface Layer**
+   * **Dashboard:** Provides visual representation of monitoring status and detected changes
+   * **Configuration:** Allows adjustment of monitoring parameters through web interface
+   * **Alert History:** Displays historical alerts and detection events
 
 ## Prerequisites
 
@@ -105,6 +218,46 @@ This will create a `..._baseline.json` file in the `monitor/baselines/` director
 
 ### 5. Start Monitoring
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Monitor
+    participant Agent
+    participant Target as Target Website
+    participant Engine
+    participant Alerter
+    
+    User->>Monitor: Start monitoring
+    activate Monitor
+    
+    loop Every monitoring interval
+        Monitor->>Agent: Request website data
+        activate Agent
+        Agent->>Target: Fetch DOM content
+        Target-->>Agent: Return DOM
+        Agent->>Target: Calculate file hashes
+        Target-->>Agent: Return file hashes
+        Agent-->>Monitor: Return collected data
+        deactivate Agent
+        
+        Monitor->>Engine: Analyze data
+        activate Engine
+        Engine->>Engine: Compare with baseline
+        alt Changes detected
+            Engine-->>Monitor: Report changes
+            Monitor->>Alerter: Trigger alert
+            activate Alerter
+            Alerter-->>User: Send SMS/Email notification
+            deactivate Alerter
+        else No changes
+            Engine-->>Monitor: Report no changes
+        end
+        deactivate Engine
+    end
+    
+    deactivate Monitor
+```
+
 Once the baseline is created, you can start the monitoring process with this command:
 
 ```bash
@@ -114,6 +267,28 @@ docker compose exec monitor_app python monitor.py --mode monitor --interval 300
 The monitor will now run continuously, checking for changes every 60 seconds (or as configured in `.env` or terminal command). If any changes are detected, it will print a warning to the console and send alerts if configured.
 
 ## Attack Scenarios
+
+```mermaid
+graph TD
+    A[Attack Scenarios] --> B[New Malicious File]
+    A --> C[Modify .htaccess]
+    A --> D[XSS in Login]
+    A --> E[Replace Index]
+    
+    subgraph "Detection Methods"
+        B --> F[File Integrity Monitoring]
+        C --> F
+        D --> G[DOM Monitoring]
+        E --> G
+        E --> F
+    end
+    
+    F --> H[Alert: File Change Detected]
+    G --> I[Alert: DOM Change Detected]
+    
+    H --> J[Notification Sent]
+    I --> J
+```
 
 The system includes several attack scenarios to test the monitoring capabilities. Each scenario simulates a different type of website defacement or security breach:
 
