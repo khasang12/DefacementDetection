@@ -17,7 +17,6 @@ from datetime import datetime
 from typing import Optional, Dict, Any
 import json
 from pathlib import Path
-from config import get_config
 import traceback
 
 
@@ -44,18 +43,20 @@ class ColoredFormatter(logging.Formatter):
         return super().format(record)
 
 
-def setup_logging(log_level: str = "INFO", log_dir: str = "logs"):
+def setup_logging(log_level: str = "INFO", log_dir: str = "logs", force_console: bool = True):
     """
     Set up simple logging configuration with colored console output.
     
     Args:
         log_level: Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
         log_dir: Directory to store log files
+        force_console: Force console output even when running in Docker
     """
 
     log_dir_path = Path(log_dir)
     log_dir_path.mkdir(exist_ok=True)
     
+    # Always create a console handler for stdout
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(ColoredFormatter(
         "%(asctime)s - %(name)s - %(filename)s:%(lineno)d - %(levelname)s - %(message)s"
@@ -95,6 +96,8 @@ def log_defacement_alert(watch_uuid: str, url: str, reasons: list, severity: str
     alert_message = f"🚨 DEFACEMENT ALERT - {url} - Reasons: {', '.join(reasons)}"
     logger.critical(alert_message)
     
+    # Import config here to avoid circular imports
+    from monitor.config import get_config
     config = get_config()
     alert_data = {
         "timestamp": datetime.now().isoformat(),

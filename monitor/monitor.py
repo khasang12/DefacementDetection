@@ -3,14 +3,17 @@ import os
 import time
 import argparse
 from dotenv import load_dotenv
+from engine import AnalysisEngine
 
 from bs4 import BeautifulSoup
-from agent import capture_website_data, get_file_hashes
-from engine import AnalysisEngine
 from alerter import Alerter
-from logger import logger
 
 from log_monitor import start_log_monitor
+from logger import get_logger
+from agent import get_file_hashes, capture_website_data
+
+logger = get_logger(__name__)
+
 
 def parse_monitor_urls(urls_str: str):
     """Parse monitor URLs from environment variable.
@@ -88,6 +91,10 @@ def main():
         # Load environment variables
         load_dotenv()
         
+        # Set up logging with forced console output
+        from logger import setup_logging
+        setup_logging(log_level="INFO", force_console=True)
+        
         # Setup argument parser
         parser = argparse.ArgumentParser(description="Defacement Monitoring System.")
         parser.add_argument('--mode', choices=['baseline', 'monitor'], required=True,
@@ -153,10 +160,15 @@ def main():
                     logger.error(f"Failed to create baseline for {url_id}: No data captured")
 
         elif args.mode == 'monitor':
-            logger.info("--- MONITORING MODE ---")
+            logger.info("")
+            logger.info("========================================")
+            logger.info("          MONITORING MODE ACTIVE         ")
+            logger.info("========================================")
+            logger.info("")
             check_interval = args.interval
             logger.info(f"Starting monitoring with {check_interval} second interval")
             logger.info("Press Ctrl+C to stop monitoring")
+            logger.info("Logs will be displayed in the console")
             
             # run log-based methods to check (access.log and access_with_body.log at the same time)
             script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -170,7 +182,8 @@ def main():
             try:
                 while True:
                     check_time = time.strftime('%Y-%m-%d %H:%M:%S')
-                    logger.info(f"--- Starting monitoring cycle at {check_time} ---")
+                    logger.info("")
+                    logger.info(f"====== Starting monitoring cycle at {check_time} ======")
 
                     for target in monitor_targets:
                         url_id = target['id']
@@ -221,7 +234,7 @@ def main():
                             else:
                                 logger.info(f"No file changes detected for {url_id}")
 
-                    logger.info(f"Completed monitoring cycle. Next check in {check_interval} seconds")
+                    logger.info(f"====== Completed monitoring cycle. Next check in {check_interval} seconds ======")
                     time.sleep(check_interval)
 
             except KeyboardInterrupt:

@@ -32,7 +32,7 @@ services:
     build: ./monitor
     container_name: defacement_detector_webapp
     ports:
-      - "5000:5000"
+      - "5001:5000"
     volumes:
       - ./datastore/data:/app/datastore/data
     environment:
@@ -66,8 +66,10 @@ services:
       - deface_net
   browser-selenium-chrome:
     hostname: browser-selenium-chrome
-    image: selenium/standalone-chrome:4
+    # platform: linux/amd64
+    image: seleniarm/standalone-chromium:latest  # ARM-compatible Selenium image
     container_name: browser-selenium-chrome
+    shm_size: 2gb  # Increase shared memory for stability
     volumes:
       - /dev/shm:/dev/shm
     restart: unless-stopped
