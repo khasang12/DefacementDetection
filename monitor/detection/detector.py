@@ -1,0 +1,521 @@
+"""
+Defacement detection module for analyzing content and images.
+
+This module implements security-focused detection heuristics to identify
+potential website defacement attempts through text and image analysis.
+"""
+
+import re
+from collections import Counter
+from typing import Tuple, Optional, List, Dict
+
+from logger import get_logger, log_defacement_alert
+from config import get_config, Config
+from bs4 import BeautifulSoup
+
+
+class DefacementDetector:
+    """
+    Analyzes text and images for signs of defacement.
+
+    This detector uses multiple heuristics:
+    - Keyword-based text detection
+    - Pattern-based HTML/JavaScript analysis
+    - Structural change detection
+    """
+
+    def __init__(self, config: Optional[Config] = None):
+        """
+        Initialize the detector with configuration.
+
+        Args:
+            config: Configuration object. If None, uses default config.
+        """
+        self.config = config if config is not None else get_config()
+        self.logger = get_logger("detector")
+
+        self.keyword_list = [kw.lower() for kw in self.config.DEFACEMENT_KEYWORDS]
+        self.pattern_list = [
+            re.compile(pattern, re.IGNORECASE)
+            for pattern in self.config.SUSPICIOUS_PATTERNS
+        ]
+        self.defacement_phrases = [
+            phrase.lower() for phrase in self.config.DEFACEMENT_PHRASES
+        ]
+        self.suspicious_scripts = self.config.SUSPICIOUS_SCRIPTS
+        self.common_html_elements = self.config.COMMON_HTML_ELEMENTS
+
+    def detect(
+        self,
+        new_text_content: str,
+        new_screenshot_bytes: bytes, # know how to do, skip for now
+        old_text_content: Optional[str] = None,
+        watch_uuid: Optional[str] = None,
+        watch_url: Optional[str] = None,
+    ) -> Tuple[bool, List[str]]:
+        """
+        Runs all detection heuristics.
+        Returns: (is_defaced, detection_reasons)
+        """
+        self.logger.info(f"Analyzing content for defacement - Watch: {watch_uuid or 'unknown'}")
+        detection_reasons = []
+
+        # Run all detection modules in sequence
+        detection_modules = [
+            ("Text Analysis", lambda: self.detect_text(new_text_content, old_text_content)),
+            ("Pattern Analysis", lambda: self.detect_patterns(new_text_content)),
+        ]
+
+        if old_text_content:
+            detection_modules.append(
+                ("Structural Changes", lambda: self.detect_structural_changes(old_text_content, new_text_content))
+            )
+
+        # Execute each detection module
+        for module_name, detection_func in detection_modules:
+            try:
+                self.logger.info(f"Running detection module: {module_name}...")
+                module_reasons = detection_func()
+                if module_reasons:
+                    detection_reasons.extend(module_reasons)
+                    self.logger.info(f"{module_name} detected: {module_reasons}")
+            except Exception as e:
+                self.logger.error(f"Error in {module_name} detection: {e}")
+
+        is_defaced = len(detection_reasons) > 0
+
+        if is_defaced:
+            self.logger.critical(f"DEFACEMENT DETECTED - Watch: {watch_uuid or 'unknown'} - Reasons: {detection_reasons}")
+            if watch_uuid and watch_url:
+                log_defacement_alert(watch_uuid, watch_url, detection_reasons, "medium")
+        else:
+            self.logger.info(f"No defacement detected - Watch: {watch_uuid or 'unknown'}")
+
+        return is_defaced, detection_reasons
+
+    def detect_text(
+        self, text_content: str, old_content: Optional[str] = None
+    ) -> List[str]:
+        """Checks for suspicious keywords in the text."""
+        reasons = []
+        
+        soup = BeautifulSoup(text_content, 'html.parser')
+        text = soup.get_text(separator=' ', strip=True)
+
+        text_lower = text.lower()
+
+        for keyword in self.keyword_list:
+            if keyword in text_lower:
+                reasons.append(f"Keyword found: '{keyword}'")
+        
+        # Enhanced Vietnamese gambling detection
+        vietnamese_gambling_reasons = self._detect_vietnamese_gambling_content(text_content)
+        reasons.extend(vietnamese_gambling_reasons)
+
+        # Check for common defacement phrases
+        for phrase in self.defacement_phrases:
+            if phrase in text_lower:
+                reasons.append(f"Defacement phrase found: '{phrase}'")
+
+        text_analysis_reasons = self._advanced_text_analysis(text)
+        reasons.extend(text_analysis_reasons)
+
+        return reasons
+
+    def _detect_vietnamese_gambling_content(self, text_content: str) -> List[str]:
+        """Detect Vietnamese gambling content patterns."""
+        reasons = []
+        text_lower = text_content.lower()
+        self.logger.info("Analyzing for Vietnamese gambling content patterns...")
+        
+        vietnamese_gambling_indicators = [
+            r'game[-_\s]*bài',
+            r'cược[-_\s]*trực[-_\s]*tuyến',
+            r'nhà[-_\s]*cái[-_\s]*uy[-_\s]*tín',
+            r'casino[-_\s]*trực[-_\s]*tuyến',
+            r'live[-_\s]*casino',
+            r'xì[-_\s]*dách',
+            r'xì[-_\s]*dzach',
+            r'tài[-_\s]*xỉu',
+            r'xóc[-_\s]*đĩa',
+            r'nổ[-_\s]*hũ',
+            r'quay[-_\s]*hũ',
+            r'lô[-_\s]*đề',
+            r'vietlott|mega[-_\s]*6/45|max[-_\s]*4d|power[-_\s]*6/55',
+        ]
+        
+        for pattern in vietnamese_gambling_indicators:
+            matches = re.findall(pattern, text_lower, re.IGNORECASE)
+            if matches:
+                reasons.append(f"Vietnamese gambling pattern detected: {pattern} (found {len(matches)} occurrences)")
+        
+        gambling_combinations = [
+            ('game', 'bài'),
+            ('cược', 'trực tuyến'),
+            ('nhà cái', 'uy tín'),
+            ('casino', 'trực tuyến'),
+            ('đăng ký', 'cược'),
+            ('tỷ lệ', 'cược'),
+            ('game bài', 'đổi thưởng'),
+            ('casino', 'online'),
+            ('đánh', 'bài'),
+            ('đánh', 'bạc'),
+            ('game', 'đổi thưởng'),
+        ]
+        
+        for word1, word2 in gambling_combinations:
+            if word1 in text_lower and word2 in text_lower:
+                if self._are_words_close(text_lower, word1, word2, max_distance=100):
+                    reasons.append(f"Vietnamese gambling combination detected: '{word1}' and '{word2}' found together")
+        
+        vowel_classes = {
+            'a': r'[a4@áàảãạâấầẩẫậăắằẳẵặ]',
+            'o': r'[o0ôốồổỗộơớờởỡợ]',
+            'u': r'[uưứừửữự]',
+            'e': r'[e3êếềểễệ]',
+            'i': r'[i1íìỉĩị]',
+        }
+       
+        a, o, u, e, i = vowel_classes.values()
+        
+        advanced_vn_patterns = [
+            # game bài
+            rf'g{a}m[-_\s]*b{a}i',
+            # cá cược trực tuyến
+            rf'c{a}[-_\s]*c{u}c[-_\s]*tr{u}c[-_\s]*tuy{e}n',
+            # nhà cái uy tín
+            rf'nh{a}[-_\s]*c{a}i[-_\s]*uy[-_\s]*t{i}n',
+            # tài xỉu
+            rf't{a}i[-_\s]*x{i}u',
+            # xóc đĩa
+            rf'x{o}c[-_\s]*d{i}{a}',
+            # nổ hũ
+            rf'n{o}[-_\s]*h{u}',
+            # quay hũ
+            rf'qu{a}y[-_\s]*h{u}',
+            # lô đề
+            rf'l{o}[-_\s]*d[e38êếềểễệ]', # Added '8' from your original
+        ]
+        
+        for pattern in advanced_vn_patterns:
+            matches = re.findall(pattern, text_lower, re.IGNORECASE)
+            if matches:
+                reasons.append(f"Advanced Vietnamese gambling pattern detected: {pattern} (found {len(matches)} occurrences)")
+        
+        KEYWORD_PATTERN = re.compile(
+            r'(game|cược|casino|bet|nổ|hũ|slot|xèng|đánh bài|đánh bạc|nhà cái|tài xỉu|xóc đĩa)',
+            re.IGNORECASE
+        )
+        
+        soup = BeautifulSoup(text_content, 'html.parser')
+        for tag in soup.find_all('a'):
+            href = tag.get('href')
+            if href and KEYWORD_PATTERN.search(href):
+                reasons.append(f"Suspicious <a> href found: {href}")
+
+            text = tag.get_text()
+            if text and KEYWORD_PATTERN.search(text):
+                reasons.append(f"Suspicious <a> text found: '{text.strip()}'")
+
+        event_attributes = ['onclick', 'href', 'src', 'data-href']
+        for tag in soup.find_all(['button', 'input', 'div', 'span']):
+            for attr in event_attributes:
+                attr_value = tag.get(attr)
+                if attr_value and KEYWORD_PATTERN.search(attr_value):
+                    reasons.append(f"Suspicious attribute {attr} on <{tag.name}> tag: {attr_value}")
+        
+        for tag in soup.find_all('embed'):
+            src = tag.get('src')
+            if src and KEYWORD_PATTERN.search(src):
+                reasons.append(f"Suspicious <embed> src found: {src}")
+        return reasons
+
+    def _are_words_close(self, text: str, word1: str, word2: str, max_distance: int = 50) -> bool:
+        """Check if two words appear within max_distance characters of each other."""
+        # Find all positions of word1
+        pos1 = [m.start() for m in re.finditer(re.escape(word1), text)]
+        pos2 = [m.start() for m in re.finditer(re.escape(word2), text)]
+        
+        for p1 in pos1:
+            for p2 in pos2:
+                if abs(p1 - p2) <= max_distance:
+                    return True
+        return False
+
+    def _advanced_text_analysis(self, text_content: str) -> List[str]:
+        """Perform advanced text analysis for defacement detection."""
+        reasons = []
+        self.logger.info("Performing advanced text analysis...")
+        # Check for excessive special characters (common in defacements)
+        special_char_ratio = self._calculate_special_character_ratio(text_content)
+        if special_char_ratio > 0.4:
+            reasons.append(f"High special character ratio: {special_char_ratio:.1%}")
+
+        return reasons
+
+    def _calculate_special_character_ratio(self, text: str) -> float:
+        """Calculate ratio of special characters to total characters."""
+        import string
+        text_chars = len(text)
+        if text_chars == 0:
+            return 0.0
+
+        special_chars = sum(1 for char in text if char in string.punctuation + " ")
+        return special_chars / text_chars
+
+    def detect_patterns(self, text_content: str) -> List[str]:
+        """Checks for suspicious HTML/JavaScript patterns."""
+        reasons = []
+
+        # Check configured patterns
+        for pattern in self.pattern_list:
+            if pattern.search(text_content):
+                reasons.append(f"Suspicious pattern detected: {pattern.pattern}")
+
+        # Check for suspicious script content
+        for script in self.suspicious_scripts:
+            if script in text_content:
+                reasons.append(f"Suspicious script content: '{script}'")
+
+        obfuscation_reasons = self.detect_obfuscated_javascript(text_content)
+        reasons.extend(obfuscation_reasons)
+
+        redirect_reasons = self.detect_suspicious_redirects(text_content)
+        reasons.extend(redirect_reasons)
+
+        return reasons
+
+    def _normalize_content(self, text_content: str) -> str:
+        """
+        Normalize content for more consistent analysis.
+        Removes extra whitespace and normalizes encoding issues.
+        """
+        # Remove extra whitespace
+        normalized = re.sub(r'\s+', ' ', text_content)
+        # Remove comments (may reveal hidden content)
+        normalized = re.sub(r'<!--.*?-->', '', normalized, flags=re.DOTALL)
+        return normalized.strip()
+
+    def detect_obfuscated_javascript(self, text_content: str) -> List[str]:
+        """
+        Detects obfuscated JavaScript patterns commonly used in defacements.
+
+        This method identifies various obfuscation techniques including:
+        - eval-based obfuscation
+        - String manipulation obfuscation
+        - Character encoding obfuscation
+        - Array-based obfuscation
+        """
+        reasons = []
+
+        # Common obfuscation patterns
+        obfuscation_patterns = [
+            # Dean Edwards packer style (like the sample)
+            r'eval\s*\(\s*function\s*\([p,a,c,k,e,d]+\)',
+            # r'function\s*\([p,a,c,k,e,d]+\)',
+            r'\.split\s*\(\s*[\"\\]\|[\"\\]\s*\)',
+            r'String\.fromCharCode\s*\(',
+            r'toString\s*\(\s*36\s*\)',
+            r'parseInt\s*\([^,]+,\s*[0-9]+\s*\)',
+            r'while\s*\(\s*[a-z]--\s*\)',
+            r'new\s+RegExp\s*\(\s*[\"\\]\\\\b[\"\\]',
+            r'\\\\b\+\w+\+\\\\b',
+            r'replace\s*\(\s*new\s+RegExp.*?\,\s*["\'][^"\']*["\']\s*\)',
+
+            # Common obfuscation indicators
+            r'\\[xu][0-9a-fA-F]{2,4}',  # Hex/Unicode escapes
+            r'[\"\\][0-9]+[\"\\]\s*\.\s*split\s*\(',  # Number-based splits
+            r'\[\s*["\'][^"\']*["\']\s*\]\s*\.\s*join\s*\(',  # Array join obfuscation
+            r'\\d+\s*\+\s*["\'][^"\']*["\']',  # String concatenation with numbers
+
+            # Suspicious variable names in obfuscation
+            r'\b(?:_0x[a-f0-9]+|_[a-f0-9]{4,}|\\$[a-f0-9]+)\b',
+
+            # eval with complex expressions
+            r'eval\s*\(\s*[^)]*\+\s*[^)]*\+\s*[^)]*\s*\)',
+            r'eval\s*\(\s*String\s*\.\s*fromCharCode\s*\(',
+        ]
+
+        for pattern in obfuscation_patterns:
+            matches = re.findall(pattern, text_content, re.IGNORECASE | re.MULTILINE)
+            if matches:
+                reasons.append(f"Obfuscation pattern detected: {pattern[:50]}...")
+
+        return reasons
+
+    def detect_suspicious_redirects(self, text_content: str) -> List[str]:
+        """
+        Detects suspicious redirect mechanisms commonly used in defacements.
+
+        This method identifies various redirect techniques including:
+        - window.location manipulation
+        - document.location changes
+        - meta refresh tags
+        - iframe redirects
+        """
+        reasons = []
+
+        # Redirect patterns
+        redirect_patterns = [
+            # Direct location changes
+            r'window\.location\s*=\s*["\'][^"\']*["\']',
+            r'window\.location\.href\s*=\s*["\'][^"\']*["\']',
+            r'document\.location\s*=\s*["\'][^"\']*["\']',
+            r'document\.location\.href\s*=\s*["\'][^"\']*["\']',
+            r'location\.replace\s*\(',
+            r'location\.assign\s*\(',
+
+            # Meta refresh tags
+            r'<meta[^>]*http-equiv\s*=\s*["\']refresh["\'][^>]*url\s*=\s*',
+            r'<meta[^>]*content\s*=\s*["\'][^"\']*url\s*=\s*',
+
+            # Iframe redirects
+            r'<iframe[^>]*src\s*=\s*["\'][^"\']*["\'][^>]*display\s*:\s*none',
+            r'<iframe[^>]*style\s*=\s*["\'][^"\']*visibility\s*:\s*hidden',
+
+            # Suspicious timing-based redirects
+            r'setTimeout\s*\(\s*[^,]*,\s*[0-9]{1,4}\s*\)',
+            r'setInterval\s*\(\s*[^,]*,\s*[0-9]{1,4}\s*\)',
+
+            # onload redirects (like in the sample)
+            r'window\.onload\s*=\s*function\s*\([^)]*\)\s*\{[^}]*location',
+            r'onload\s*=\s*["\'][^"\']*location[^"\']*["\']',
+            r'body\.onload\s*=\s*[^;]*location',
+        ]
+
+        for pattern in redirect_patterns:
+            matches = re.findall(pattern, text_content, re.IGNORECASE | re.MULTILINE)
+            if matches:
+                # Check if redirect points to suspicious domains
+                for match in matches:
+                    if self._is_suspicious_redirect(match):
+                        reasons.append(f"Suspicious redirect detected: {pattern[:50]}...")
+
+        # Check for location manipulation in scripts
+        script_tags = re.findall(r'<script[^>]*>(.*?)</script>', text_content, re.DOTALL | re.IGNORECASE)
+        for script in script_tags:
+            if 'location' in script.lower() and any(word in script.lower() for word in ['http', 'www', '.com', '.org', '.net']):
+                reasons.append("Location manipulation detected in script tag")
+
+        return reasons
+
+    def _is_suspicious_redirect(self, redirect_match: str) -> bool:
+        """
+        Determines if a redirect is suspicious based on the target URL.
+        """
+        suspicious_indicators = [
+            'happynewyear2',
+            'tinyurl',
+            'bit.ly',
+            'goo.gl',
+            't.co',
+            'redirect',
+            'bounce',
+            'track',
+            'count',
+            'analytics',
+            'stats',
+            'pixel',
+        ]
+
+        redirect_lower = redirect_match.lower()
+        return any(indicator in redirect_lower for indicator in suspicious_indicators)
+
+    def detect_structural_changes(
+        self, old_content: str, new_content: str
+    ) -> List[str]:
+        """Detects significant structural changes in HTML."""
+        reasons = []
+
+        # Count HTML tags for basic structural analysis
+        old_tag_count = self._count_html_tags(old_content)
+        new_tag_count = self._count_html_tags(new_content)
+
+        # Significant reduction in HTML tags might indicate defacement
+        if old_tag_count > 0:
+            tag_ratio = new_tag_count / old_tag_count
+            if tag_ratio < self.config.HTML_STRUCTURE_REDUCTION_THRESHOLD:
+                reasons.append(f"Significant HTML structure reduction: {tag_ratio:.1%}")
+
+        # Check for removal of common elements
+        removed_elements = []
+        for element in self.common_html_elements:
+            if element in old_content and element not in new_content:
+                removed_elements.append(element)
+
+        if removed_elements:
+            reasons.append(f"Common elements removed: {', '.join(removed_elements)}")
+
+        # Analyze structural similarity using tags distribution
+        structural_changes = self._analyze_structural_similarity(old_content, new_content)
+        reasons.extend(structural_changes)
+
+        return reasons
+
+    def _count_html_tags(self, content: str) -> int:
+        """Count HTML tags in content."""
+        return len(re.findall(r"<[^>]+>", content))
+
+    def _analyze_structural_similarity(self, old_content: str, new_content: str) -> List[str]:
+        """Analyze structural similarity between two HTML contents."""
+        reasons = []
+
+        # Analyze distribution of tag types
+        old_tag_distribution = self._get_tag_distribution(old_content)
+        new_tag_distribution = self._get_tag_distribution(new_content)
+
+        # Calculate structural differences
+        if old_tag_distribution and new_tag_distribution:
+            similarity_score = self._calculate_tag_distribution_similarity(
+                old_tag_distribution, new_tag_distribution
+            )
+            
+            if similarity_score < self.config.HTML_STRUCTURE_REDUCTION_THRESHOLD:
+                reasons.append(f"Structural layout change detected: {similarity_score:.1%} similarity")
+
+        # Check for complete layout change
+        old_layout_elements = self._extract_layout_elements(old_content)
+        new_layout_elements = self._extract_layout_elements(new_content)
+        
+        if old_layout_elements and new_layout_elements:
+            layout_similarity = len(set(old_layout_elements) & set(new_layout_elements)) / len(set(old_layout_elements))
+            
+            if layout_similarity < self.config.HTML_STRUCTURE_REDUCTION_THRESHOLD:
+                reasons.append(f"Significant layout element change: {layout_similarity:.1%} similarity")
+
+        return reasons
+
+    def _get_tag_distribution(self, content: str) -> Dict[str, int]:
+        """Extract distribution of HTML tags."""
+        tags = re.findall(r"<(\w+)", content.lower())
+        return Counter(tags)
+
+    def _calculate_tag_distribution_similarity(self, dist1: Dict[str, int], dist2: Dict[str, int]) -> float:
+        """Calculate similarity between two tag distributions."""
+        all_tags = set(dist1.keys()) | set(dist2.keys())
+        if not all_tags:
+            return 1.0
+
+        total_diff = 0
+        total_tags = sum(dist1.values()) + sum(dist2.values())
+        
+        for tag in all_tags:
+            count1 = dist1.get(tag, 0)
+            count2 = dist2.get(tag, 0)
+            total_diff += abs(count1 - count2)
+        
+        return 1.0 - (total_diff / total_tags if total_tags > 0 else 0)
+
+    def _extract_layout_elements(self, content: str) -> List[str]:
+        """Extract layout-related HTML elements."""
+        layout_tags = [
+            'div', 'section', 'header', 'footer', 'nav', 'main', 'aside', 
+            'article', 'table', 'tr', 'td', 'th', 'ul', 'ol', 'li'
+        ]
+        layout_elements = []
+        
+        for tag in layout_tags:
+            matches = re.findall(rf"<{tag}[^>]*>", content.lower())
+            layout_elements.extend([f"{tag}:{match}" for match in matches])
+        
+        return layout_elements

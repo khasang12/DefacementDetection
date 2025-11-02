@@ -1,7 +1,8 @@
 import docker
 import requests
-from logger import logger
+from logger import get_logger
 
+logger = get_logger(__name__)
 
 def capture_website_data(url: str):
     try:

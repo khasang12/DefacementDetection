@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}Add Watch - Defacement Detection System{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h1 class="card-title">➕ Add New Watch</h1>
+        <a href="{{ url_for('index') }}" class="btn btn-secondary">
+            ← Back to Dashboard
+        </a>
+    </div>
+
+    <form method="POST">
+        <div class="form-group">
+            <label for="url" class="form-label">URL to Monitor *</label>
+            <input type="url" id="url" name="url" class="form-control" required
+                   placeholder="https://example.com">
+            <small class="text-muted">Enter the full URL including http:// or https://</small>
+        </div>
+
+        <div class="form-group">
+            <div class="form-check">
+                <input type="checkbox" id="monitor_entire_site" name="monitor_entire_site" class="form-check-input"
+                       onchange="toggleIntervalFields()">
+                <label for="monitor_entire_site" class="form-check-label">
+                    <strong>Monitor entire site</strong> (crawl all internal pages)
+                </label>
+            </div>
+            <small class="text-muted">
+                When checked, the system will automatically discover and monitor all internal pages on this domain.
+            </small>
+        </div>
+
+        <!-- URL watch interval group (default visible) -->
+        <div id="url_interval_group">
+            <div class="form-group">
+                <label for="interval" class="form-label">Check Interval</label>
+                <select id="interval" name="interval" class="form-control form-select">
+                    <option value="300">Every 5 minutes</option>
+                    <option value="600">Every 10 minutes</option>
+                    <option value="1800">Every 30 minutes</option>
+                    <option value="3600" selected>Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                </select>
+                <small class="text-muted">How frequently to check this URL for changes</small>
+            </div>
+        </div>
+
+        <!-- Site watch interval group (default hidden) -->
+        <div id="site_interval_group" style="display: none;">
+            <div class="form-group">
+                <label for="crawl_interval" class="form-label">Site Crawl Interval</label>
+                <select id="crawl_interval" name="crawl_interval" class="form-control form-select">
+                    <option value="3600">Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                    <option value="172800">Every 48 hours</option>
+                    <option value="259200">Every 72 hours</option>
+                </select>
+                <small class="text-muted">How frequently to crawl the site for new pages</small>
+            </div>
+
+            <div class="form-group">
+                <label for="child_interval" class="form-label">Default Check Interval for Child Pages</label>
+                <select id="child_interval" name="child_interval" class="form-control form-select">
+                    <option value="300">Every 5 minutes</option>
+                    <option value="600">Every 10 minutes</option>
+                    <option value="1800">Every 30 minutes</option>
+                    <option value="3600" selected>Every 1 hour</option>
+                    <option value="7200">Every 2 hours</option>
+                    <option value="14400">Every 4 hours</option>
+                    <option value="21600">Every 6 hours</option>
+                    <option value="43200">Every 12 hours</option>
+                    <option value="86400">Every 24 hours</option>
+                </select>
+                <small class="text-muted">Default check interval for all discovered internal pages</small>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="fetch_method" class="form-label">Fetch Method</label>
+            <select id="fetch_method" name="fetch_method" class="form-control form-select">
+                <option value="playwright" selected>Playwright (Recommended)</option>
+                <option value="selenium">Selenium</option>
+            </select>
+            <small class="text-muted">
+                Playwright generally provides better results for modern web applications.
+                Use Selenium if you experience issues with Playwright.
+            </small>
+        </div>
+
+        <div class="form-group">
+            <button type="button" onclick="testFetchNow()" class="btn btn-secondary">
+                🧪 Test URL
+            </button>
+            <span id="test-result" style="margin-left: 1rem;"></span>
+        </div>
+
+        <div style="display: flex; gap: 1rem;">
+            <button type="submit" class="btn btn-primary">
+                ➕ Add Watch
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-secondary">
+                Cancel
+            </a>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">ℹ️ About Watch Configuration</h2>
+    </div>
+    <div style="line-height: 1.8;">
+        <p><strong>URL:</strong> The website URL you want to monitor for defacement detection.</p>
+
+        <p><strong>Check Interval:</strong> How often the system will fetch and analyze the content.</p>
+        <ul style="margin-left: 2rem; margin-top: 0.5rem;">
+            <li><strong>Short intervals (5-30 min):</strong> For critical sites requiring immediate detection</li>
+            <li><strong>Medium intervals (1-6 hours):</strong> For regular monitoring</li>
+            <li><strong>Long intervals (12-24 hours):</strong> For non-critical sites</li>
+        </ul>
+
+        <p><strong>Fetch Method:</strong> The browser engine used to render the webpage.</p>
+        <ul style="margin-left: 2rem; margin-top: 0.5rem;">
+            <li><strong>Playwright:</strong> More reliable for modern JavaScript-heavy sites</li>
+            <li><strong>Selenium:</strong> Alternative method, useful for compatibility</li>
+        </ul>
+
+        <div class="alert alert-warning" style="margin-top: 1rem;">
+            <strong>⚠️ Note:</strong> Very frequent checking (less than 5 minutes) may be detected as abusive behavior by some websites.
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleIntervalFields() {
+    const siteCheckbox = document.getElementById('monitor_entire_site');
+    const urlIntervalGroup = document.getElementById('url_interval_group');
+    const siteIntervalGroup = document.getElementById('site_interval_group');
+
+    if (siteCheckbox.checked) {
+        urlIntervalGroup.style.display = 'none';
+        siteIntervalGroup.style.display = 'block';
+    } else {
+        urlIntervalGroup.style.display = 'block';
+        siteIntervalGroup.style.display = 'none';
+    }
+}
+
+function testFetchNow() {
+    const url = document.getElementById('url').value;
+    const method = document.getElementById('fetch_method').value;
+    const resultSpan = document.getElementById('test-result');
+
+    if (!url) {
+        resultSpan.innerHTML = '<span style="color: red;">Please enter a URL first</span>';
+        return;
+    }
+
+    resultSpan.innerHTML = '<span class="loading"></span> Testing...';
+
+    fetch('/api/test_fetch', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url: url, method: method })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            resultSpan.innerHTML = '<span style="color: green;">✅ Connection successful</span>';
+        } else {
+            resultSpan.innerHTML = `<span style="color: red;">❌ Failed: ${data.error}</span>`;
+        }
+    })
+    .catch(error => {
+        resultSpan.innerHTML = '<span style="color: red;">❌ Test failed</span>';
+    });
+}
+</script>
+{% endblock %}

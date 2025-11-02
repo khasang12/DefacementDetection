@@ -69,3 +69,5 @@ credentials/
 *.key
 *.crt
 *.cert
+
+**/datastore/data

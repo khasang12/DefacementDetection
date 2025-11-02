@@ -3,8 +3,9 @@ from dotenv import load_dotenv
 from twilio.rest import Client as TwilioClient
 from sendgrid import SendGridAPIClient
 from sendgrid.helpers.mail import Mail
-from logger import logger
+from logger import get_logger
 
+logger = get_logger(__name__)
 
 class Alerter:
     def __init__(self):
